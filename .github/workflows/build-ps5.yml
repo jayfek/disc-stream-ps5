@@ -1,0 +1,60 @@
+
+name: Build disc-stream PS5
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bash \
+            clang-18 \
+            lld-18 \
+            llvm-18 \
+            make \
+            cmake \
+            nasm \
+            pkg-config \
+            git \
+            curl \
+            wget \
+            unzip \
+            python3
+
+      - name: Download PS5 Payload SDK
+        run: |
+          wget -O /tmp/ps5-payload-sdk.zip \
+            https://github.com/ps5-payload-dev/sdk/releases/latest/download/ps5-payload-sdk.zip
+          sudo unzip -q /tmp/ps5-payload-sdk.zip -d /opt
+          test -x /opt/ps5-payload-sdk/bin/prospero-clang
+          test -x /opt/ps5-payload-sdk/bin/prospero-clang++
+
+      - name: Build PS5 application
+        working-directory: ps5-app
+        env:
+          PS5_PAYLOAD_SDK: /opt/ps5-payload-sdk
+          PATH: /usr/lib/llvm-18/bin:/usr/bin:/bin
+          LD_LIBRARY_PATH: /usr/lib/llvm-18/lib
+        run: |
+          chmod +x build.sh codecs.sh
+          ./build.sh
+
+      - name: Upload compiled ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: disc-stream-ps5
+          path: ps5-app/disc-stream.elf
+          if-no-files-found: error
+          retention-days: 14
