@@ -2,7 +2,7 @@
 
 Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s browser on your home network).
 
-The PC reads the disc and runs a small web server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it.
+The PC reads the disc and runs a small NodeJS server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it.
 
 ![Player](screenshots/player.png)
 
@@ -12,8 +12,8 @@ The PC reads the disc and runs a small web server. The console only opens a web 
 - Track names and cover art (MusicBrainz, Cover Art Archive, iTunes as a fallback)
 - Synced lyrics from lrc.red, animated or as a plain text box
 - 10-band equalizer, effects (pitch, speed, reverb, echo and more) and a visualizer
-- Internet radio from a direct stream, `.m3u` or `.pls` link
-- Experimental fullscreen mode, moving background, customizable look
+- Internet radio from a direct stream, `.m3u` or `.pls` link (probably will be useless but i tought it would be a cool idea, turns out it only looked cool inside my head duh)
+- Fullscreen mode, moving background, customizable look **NOTE: To make FULLSCREEN work in PS5, use different browser than the standard one** 
 - Optional: save tracks to a jailbroken PS5 over FTP
 
 ## Requirements
@@ -36,9 +36,7 @@ The PC reads the disc and runs a small web server. The console only opens a web 
 4. Allow Node.js through Windows Firewall for **private** networks.
 5. Open the address printed in the window (for example `http://192.168.1.20:8080`) on your PS5. Use `http://`, not `https://`.
 
-The PS5 has no browser icon. A common way in is to send the address to yourself as a PSN message and open the link.
-
-The first play of a track takes a while because it is read from the disc.
+The first play of a track takes a while because it is read from the disc. The next one should be faster untill you swap the CD
 
 ## Settings
 
