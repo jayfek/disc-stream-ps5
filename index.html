@@ -116,7 +116,7 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
 <div id="bg"><i></i><i></i><i></i><i></i></div>
 <button id="exit" hidden>Exit fullscreen</button>
 <nav id="tabs">
-  <button data-tab="player" class="sel">From CD</button><button data-tab="library">Local</button><button data-tab="radio">Radio</button><button data-tab="sound">Sound</button><button data-tab="custom">Customize</button><button data-tab="more">More</button>
+  <button data-tab="player" class="sel">From CD</button><button data-tab="library">Local + Burnt CDs </button><button data-tab="radio">Radio</button><button data-tab="sound">Sound</button><button data-tab="custom">Customize</button><button data-tab="more">More</button>
 </nav>
 <main>
 <section id="player">
@@ -159,7 +159,7 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
   </div>
   <div class="row">
     <button id="scanLibrary">Scan PC & USB</button>
-    <span id="libraryStatus" role="status">Scan Music, Downloads and connected USB drives.</span>
+    <span id="libraryStatus" role="status">Scan Music, Downloads, USB drives and data discs.</span>
   </div>
   <div id="librarySources" class="row"></div>
   <div id="libraryList"></div>
@@ -273,7 +273,7 @@ async function load() {
 // PC / USB music library
 let libraryMode = false, libraryTracks = [], libraryCurrent = -1;
 async function scanLocalLibrary() {
-  $('libraryStatus').textContent = 'Scanning Music, Downloads and USB drives…';
+  $('libraryStatus').textContent = 'Scanning Music, Downloads, USB drives and data discs…';
   $('libraryList').replaceChildren();
   try {
     const r = await fetch('/api/library');
@@ -282,8 +282,8 @@ async function scanLocalLibrary() {
     libraryTracks = data.files || [];
     const counts = {};
     libraryTracks.forEach(t => counts[t.source] = (counts[t.source] || 0) + 1);
-    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No MP3 files found.';
-    $('libraryStatus').textContent = `${libraryTracks.length} MP3 file(s) found.`;
+    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No music files found.';
+    $('libraryStatus').textContent = `${libraryTracks.length} music file(s) found.`;
     renderLibrary();
   } catch (e) {
     $('libraryStatus').textContent = 'Scan failed: ' + e.message;

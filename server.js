@@ -317,7 +317,29 @@ http.createServer(async (req, res) => {
     res.end((e.stderr || e.message).split('\n')[0]);
   }
 }).listen(PORT, '0.0.0.0', () => {
-  Object.values(os.networkInterfaces()).flat()
+  const RESET = '\x1b[0m';
+  const GREEN = '\x1b[32;1m';
+  const CYAN = '\x1b[36;1m';
+  const DIM = '\x1b[90m';
+
+  console.log('');
+  console.log(`${CYAN} ____ ___ ____   ____     ____ _____ ____  _____    _    __  __ ${RESET}`);
+  console.log(`${CYAN}|  _ \\_ _/ ___| / ___|   / ___|_   _|  _ \\| ____|  / \\  |  \\/  |${RESET}`);
+  console.log(`${CYAN}| | | | |\\___ \\| |   ____\\___ \\ | | | |_) |  _|   / _ \\ | |\\/| |${RESET}`);
+  console.log(`${CYAN}| |_| | | ___) | |__|_____|__) || | |  _ <| |___ / ___ \\ |  | |${RESET}`);
+  console.log(`${CYAN}|____/___|____/ \\____|   |____/ |_| |_| \\_\\_____/_/   \\_\\_|  |_|${RESET}`);
+  console.log('');
+
+  const addresses = Object.values(os.networkInterfaces()).flat()
     .filter(i => i.family === 'IPv4' && !i.internal)
-    .forEach(i => console.log(`Otevři na PS5: http://${i.address}:${PORT}`));
+    .map(i => `http://${i.address}:${PORT}`);
+
+  if (addresses.length) {
+    console.log(`${GREEN}Open this IP in your PS5:${RESET}`);
+    addresses.forEach(address => console.log(`${GREEN}  ${address}${RESET}`));
+  } else {
+    console.log(`${GREEN}Open this IP in your PS5:${RESET} ${DIM}No local IPv4 address found.${RESET}`);
+  }
+  console.log(`${DIM}Server is running on port ${PORT}. Press Ctrl+C to stop.${RESET}`);
+  console.log('');
 });
