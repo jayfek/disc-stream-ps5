@@ -13,6 +13,172 @@ const ps = (...a) => run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypas
   path.join(__dirname, 'cd.ps1'), ...a.map(String)]);
 
 let disc = null;
+
+// Local music library: scan only the source explicitly selected in the UI.
+let libraryFiles = [];
+let libraryScannedAt = 0;
+const AUDIO_EXT = new Set(['.mp3']);
+// Native Windows only: Node.js reads the selected Windows folders directly.
+async function windowsCommand(command) {
+  if (process.platform !== 'win32') {
+    throw new Error('This library scanner requires the Node.js server to run directly on Windows.');
+  }
+  const result = await run('powershell.exe', [
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command
+  ], { windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 });
+  return result.stdout.trim();
+}
+
+// Read common ID3v2 metadata and embedded APIC artwork from MP3 files.
+function decodeId3Text(buf, encoding = 3) {
+  if (!buf || !buf.length) return '';
+  try {
+    if (encoding === 0) return buf.toString('latin1').replace(/\0+$/g, '').trim();
+    if (encoding === 1) return buf.toString('utf16le').replace(/^\uFEFF/, '').replace(/\0+$/g, '').trim();
+    if (encoding === 2) {
+      const swapped = Buffer.alloc(buf.length - (buf.length % 2));
+      for (let i = 0; i < swapped.length; i += 2) { swapped[i] = buf[i + 1]; swapped[i + 1] = buf[i]; }
+      return swapped.toString('utf16le').replace(/\0+$/g, '').trim();
+    }
+    return buf.toString('utf8').replace(/\0+$/g, '').trim();
+  } catch { return ''; }
+}
+function synchsafe(b, offset) {
+  return ((b[offset] & 0x7f) << 21) | ((b[offset + 1] & 0x7f) << 14) |
+    ((b[offset + 2] & 0x7f) << 7) | (b[offset + 3] & 0x7f);
+}
+function readMp3Metadata(file) {
+  const meta = { title: path.basename(file, path.extname(file)), artist: '', album: '', year: '', genre: '', track: '', coverMime: '', cover: null };
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const head = Buffer.alloc(10);
+    if (fs.readSync(fd, head, 0, 10, 0) === 10 && head.toString('ascii', 0, 3) === 'ID3') {
+      const version = head[3], tagSize = Math.min(synchsafe(head, 6), 32 * 1024 * 1024);
+      const tag = Buffer.alloc(tagSize);
+      fs.readSync(fd, tag, 0, tagSize, 10);
+      let pos = 0;
+      while (pos + 10 <= tag.length) {
+        const id = tag.toString('ascii', pos, pos + 4);
+        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+        const size = version === 4 ? synchsafe(tag, pos + 4) : tag.readUInt32BE(pos + 4);
+        if (!size || pos + 10 + size > tag.length) break;
+        const frame = tag.subarray(pos + 10, pos + 10 + size);
+        const textFrames = { TIT2: 'title', TPE1: 'artist', TALB: 'album', TYER: 'year', TDRC: 'year', TCON: 'genre', TRCK: 'track' };
+        if (textFrames[id] && frame.length > 1) meta[textFrames[id]] = decodeId3Text(frame.subarray(1), frame[0]);
+        if (id === 'APIC' && frame.length > 5 && !meta.cover) {
+          const enc = frame[0];
+          const mimeEnd = frame.indexOf(0, 1);
+          if (mimeEnd > 1) {
+            const mime = frame.toString('latin1', 1, mimeEnd);
+            const descStart = mimeEnd + 2;
+            let imageStart;
+            if (enc === 0 || enc === 3) {
+              const end = frame.indexOf(0, descStart);
+              imageStart = end < 0 ? -1 : end + 1;
+            } else {
+              imageStart = -1;
+              for (let j = descStart; j + 1 < frame.length; j += 2) {
+                if (frame[j] === 0 && frame[j + 1] === 0) { imageStart = j + 2; break; }
+              }
+            }
+            if (imageStart > 0 && imageStart < frame.length) {
+              meta.coverMime = mime.startsWith('image/') ? mime : 'image/jpeg';
+              meta.cover = Buffer.from(frame.subarray(imageStart));
+            }
+          }
+        }
+        pos += 10 + size;
+      }
+    }
+    // ID3v1 fallback for files without equivalent ID3v2 fields.
+    const stat = fs.fstatSync(fd);
+    if (stat.size >= 128) {
+      const tail = Buffer.alloc(128);
+      fs.readSync(fd, tail, 0, 128, stat.size - 128);
+      if (tail.toString('ascii', 0, 3) === 'TAG') {
+        const v1 = (a, b) => tail.toString('latin1', a, b).replace(/\0/g, '').trim();
+        if (!meta.title || meta.title === path.basename(file, path.extname(file))) meta.title = v1(3, 33) || meta.title;
+        meta.artist ||= v1(33, 63); meta.album ||= v1(63, 93); meta.year ||= v1(93, 97);
+      }
+    }
+  } catch (e) {
+    console.warn('MP3 metadata read failed:', path.basename(file), e.message);
+  } finally { if (fd !== undefined) fs.closeSync(fd); }
+  return meta;
+}
+
+async function getLibrarySources() {
+  if (process.platform !== 'win32') {
+    throw new Error('Run server.js with Windows Node.js, not inside WSL or Linux.');
+  }
+
+  let musicPath = path.join(os.homedir(), 'Music');
+  try {
+    const winMusic = await windowsCommand("[Environment]::GetFolderPath([Environment+SpecialFolder]::MyMusic)");
+    if (winMusic) musicPath = winMusic;
+  } catch (e) {
+    console.warn('Could not resolve Windows Music folder; using the standard Music folder:', e.message);
+  }
+
+  let usb = [];
+  try {
+    // .NET DriveInfo avoids relying on the optional CIM/WMI service.
+    const command = "$items = [System.IO.DriveInfo]::GetDrives() | Where-Object { $_.IsReady -and $_.DriveType -eq [System.IO.DriveType]::Removable } | ForEach-Object { [PSCustomObject]@{ id=$_.Name.Substring(0,2); name=($_.VolumeLabel + ' (' + $_.Name.Substring(0,2) + ')'); path=$_.RootDirectory.FullName } }; ConvertTo-Json -InputObject @($items) -Compress";
+    const output = await windowsCommand(command);
+    const parsed = output ? JSON.parse(output) : [];
+    usb = (Array.isArray(parsed) ? parsed : [parsed]).filter(d => d && d.id && d.path && fs.existsSync(d.path));
+    usb = usb.map(d => ({ id: d.id, name: d.name || `USB Drive (${d.id})`, path: d.path }));
+  } catch (e) {
+    console.warn('USB drive detection failed:', e.message);
+  }
+  return { music: fs.existsSync(musicPath) ? musicPath : null, usb };
+}
+async function scanLibrary(source, drive) {
+  const available = await getLibrarySources();
+  let root;
+  if (source === 'music') {
+    if (!available.music) throw new Error('Windows Music folder was not found.');
+    root = { name: 'Music Folder', path: available.music };
+  } else if (source === 'usb') {
+    root = available.usb.find(x => x.id.toLowerCase() === String(drive || '').toLowerCase());
+    if (!root) throw new Error('USB drive is not available. Reconnect it and refresh the source list.');
+    root = { name: root.name, path: root.path };
+  } else {
+    throw new Error('Choose Music Folder or a USB Drive first.');
+  }
+
+  const found = [], seen = new Set();
+  function walk(dir, depth = 0) {
+    if (depth > 20) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch (e) { if (depth === 0) throw new Error(`Cannot read selected source: ${e.message}`); return; }
+    for (const ent of entries) {
+      if (ent.isSymbolicLink() || ent.name.startsWith('$') || ent.name === 'System Volume Information' || ent.name === '$RECYCLE.BIN') continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full, depth + 1);
+      else if (ent.isFile() && AUDIO_EXT.has(path.extname(ent.name).toLowerCase())) {
+        let stat;
+        try { stat = fs.statSync(full); } catch { continue; }
+        const key = full.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const id = found.length;
+        const metadata = readMp3Metadata(full);
+        found.push({ id, name: metadata.title || path.basename(full, path.extname(full)), file: full, source: root.name, size: stat.size, metadata });
+      }
+    }
+  }
+  walk(root.path);
+  libraryFiles = found;
+  libraryScannedAt = Date.now();
+  return found.map(({ id, name, source, size, metadata }) => ({
+    id, name, source, size,
+    metadata: { title: metadata.title, artist: metadata.artist, album: metadata.album, year: metadata.year, genre: metadata.genre, track: metadata.track, hasCover: !!metadata.cover }
+  }));
+}
+
 async function loadDisc() {
   const toc = JSON.parse((await ps('toc', DRIVE)).stdout);
   const leadout = toc.pop();
@@ -221,6 +387,24 @@ http.createServer(async (req, res) => {
     if (url === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+    } else if (url === '/api/library/sources') {
+      const sources = await getLibrarySources();
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ musicAvailable: !!sources.music, usb: sources.usb.map(({ id, name }) => ({ id, name })) }));
+    } else if (url === '/api/library/scan') {
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      const files = await scanLibrary(params.get('source'), params.get('drive'));
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ files, scannedAt: libraryScannedAt }));
+    } else if (/^\/library-cover\/\d+$/.test(url)) {
+      const id = Number(url.split('/').pop()), item = libraryFiles[id];
+      if (!item?.metadata?.cover) return res.writeHead(404).end('No embedded artwork.');
+      res.writeHead(200, { 'Content-Type': item.metadata.coverMime || 'image/jpeg', 'Cache-Control': 'no-store' });
+      res.end(item.metadata.cover);
+    } else if (/^\/library-track\/\d+$/.test(url)) {
+      const id = Number(url.split('/').pop()), item = libraryFiles[id];
+      if (!item || !fs.existsSync(item.file)) return res.writeHead(404).end('Track not found. Rescan the library.');
+      sendFile(req, res, item.file);
     } else if (url === '/api/disc') {
       const d = await loadDisc();
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -262,5 +446,5 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '0.0.0.0', () => {
   Object.values(os.networkInterfaces()).flat()
     .filter(i => i.family === 'IPv4' && !i.internal)
-    .forEach(i => console.log(`Open this link in your PS5/Browser: http://${i.address}:${PORT}`));
+    .forEach(i => console.log(`Otevři na PS5: http://${i.address}:${PORT}`));
 });
