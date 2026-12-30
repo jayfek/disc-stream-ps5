@@ -4,7 +4,7 @@ Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s
 
 The PC reads the disc and runs a small web server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it.
 
-<!-- screenshots here -->
+![Player](screenshots/player.png)
 
 ## Features
 
