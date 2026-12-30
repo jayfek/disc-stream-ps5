@@ -61,6 +61,7 @@ To use your own cover art, put `cover.jpg` next to `server.js`.
 ## Jailbroken PS5 extras (hopefully works) 
 
 - **Save tracks:** start an FTP server on the console, such as [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), then use the **More** tab.
+- **Play without the PC:** [`ps5-app`](ps5-app/README.md) runs the player on the console itself, for saved tracks and music on USB drives.
 
 ## Troubleshooting
 

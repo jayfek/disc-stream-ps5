@@ -1,0 +1,30 @@
+<!-- Added after index.html when the page comes from the PS5 itself (ps5-app/disc-stream.c). -->
+<script>
+(() => {
+  // The page may change: what is not there is left out.
+  const text = (id, words) => { const e = document.getElementById(id); if (e) e.textContent = words; };
+  const tell = words => { text('localStatus', words); text('libraryStatus', words); };
+  for (const id of ['tabs', 'msg']) document.getElementById(id)?.setAttribute('hidden', '');     // CD, radio and sound need the PC
+  text('scanLibrary', 'Scan PS5 & USB');
+  document.querySelectorAll('.local-library-heading p').forEach(p => p.textContent = 'Music on this PS5 and connected USB drives.');
+  tell('Choose a song saved on this PS5.');
+  const row = document.createElement('div'), pc = document.createElement('input'), go = document.createElement('button');
+  row.className = 'row';
+  pc.placeholder = 'PC address, e.g. 192.168.1.20'; pc.setAttribute('aria-label', 'PC address');
+  go.textContent = 'Play a CD from the PC';
+  try { pc.value = localStorage.pc || ''; } catch (e) {}
+  go.onclick = () => {
+    const host = pc.value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!/^[\w.-]+(:\d+)?$/.test(host)) return tell('Type the address that server.js shows on the PC.');
+    try { localStorage.pc = host; } catch (e) {}
+    location.href = 'http://' + (host.includes(':') ? host : host + ':8080') + '/';
+  };
+  row.append(pc, go); $('libraryList').before(row);     // above the songs, which can be many
+  showTab('library');
+  scanLocalLibrary().then(() => {
+    tell(libraryTracks.length
+      ? `${libraryTracks.length} song(s) on this PS5 and its USB drives.`
+      : 'No songs yet. Save some from the PC, or plug in a USB drive with music.');
+  });
+})();
+</script>
