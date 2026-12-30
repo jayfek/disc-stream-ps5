@@ -1,2 +1,75 @@
-# disc-stream-ps5
-Play your audio CDs from a Windows PC in the jailbroken PS5/any device´s browser, with synced lyrics, cover art, EQ, effects and internet radio. Node.js, no npm packages.
+# disc-stream
+
+Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s browser on your home network).
+
+The PC reads the disc and runs a small web server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it.
+
+<!-- screenshots here -->
+
+## Features
+
+- Plays audio CDs as uncompressed WAV (44.1 kHz / 16-bit), or MP3 at 192 / 96 kbps
+- Track names and cover art (MusicBrainz, Cover Art Archive, iTunes as a fallback)
+- Synced lyrics from lrc.red, animated or as a plain text box
+- 10-band equalizer, effects (pitch, speed, reverb, echo and more) and a visualizer
+- Internet radio from a direct stream, `.m3u` or `.pls` link
+- Experimental fullscreen mode, moving background, customizable look
+- Optional: save tracks to a jailbroken PS5 over FTP
+
+## Requirements
+
+- Windows PC with a CD/DVD drive
+- [Node.js](https://nodejs.org) 18 or newer (no npm packages)
+- Optional: [ffmpeg](https://ffmpeg.org) for MP3 quality modes
+- PC and console on the same network
+
+## Quick start
+
+1. Download `server.js`, `cd.ps1` and `index.html` into one folder.
+2. Insert an audio CD.
+3. In that folder run (replace `D:` with your drive letter):
+
+   ```
+   node server.js D:
+   ```
+
+4. Allow Node.js through Windows Firewall for **private** networks.
+5. Open the address printed in the window (for example `http://192.168.1.20:8080`) on your PS5. Use `http://`, not `https://`.
+
+The PS5 has no browser icon. A common way in is to send the address to yourself as a PSN message and open the link.
+
+The first play of a track takes a while because it is read from the disc.
+
+## Settings
+
+Set these in Command Prompt before starting the server, for example `set VERIFY=1`.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `FORMAT=mp3` | Cache and save tracks as MP3 (needs ffmpeg) | WAV |
+| `VERIFY=1` | Read every block until two reads match (much slower) | off |
+| `PS5_IP` | Console address for saving tracks | the device that pressed the button |
+| `FTP_PORT` | FTP port on the console | `2121` |
+| `PS5_DIR` | Target folder on the console | `/data/music` |
+
+To use your own cover art, put `cover.jpg` next to `server.js`.
+
+## Jailbroken PS5 extras (hopefully works) 
+
+- **Save tracks:** start an FTP server on the console, such as [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), then use the **More** tab.
+
+## Troubleshooting
+
+- **TLS / "wrong version number" error:** the address was opened with `https://`.
+- **FTP "connection refused":** the FTP server is not running or uses another port.
+- **No sound with effects on:** reload the page and leave the equalizer off.
+
+## Security
+
+The server has **no password**. Use it only on a home network you trust and never expose it to the internet. Anyone on the network can use it, including the radio proxy, which fetches the links it is given.
+
+## Credits
+
+[MusicBrainz](https://musicbrainz.org), [Cover Art Archive](https://coverartarchive.org), [lrc.red](https://lrc.red) and the iTunes Search API.
+
+This repository contains no music, lyrics or cover art. Use it with discs you own.
