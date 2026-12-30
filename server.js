@@ -83,7 +83,7 @@ async function loadDisc() {
     .digest('base64').replace(/\+/g, '.').replace(/\//g, '_').replace(/=/g, '-');
 
   if (disc && disc.id === id && disc.found) return disc;
-  const d = { id, tracks, album: 'Unknown album', artist: '', releases: [], found: false };
+  const d = { id, tracks, album: 'Unknown', artist: 'Unknown artist', releases: [], found: false };
   try {
     const q = [tracks[0].n, last.n, offs[0], ...tracks.map(t => t.lba + 150)].join('+');
     const res = await fetch(`https://musicbrainz.org/ws/2/discid/${id}?toc=${q}&fmt=json&inc=recordings+artist-credits+release-groups`,
@@ -98,9 +98,13 @@ async function loadDisc() {
         .map(r => ({ id: r.id, group: r['release-group']?.id }));
       d.album = rel.title;
       d.artist = (rel['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('');
-      tracks.forEach((t, i) => t.title = media.tracks?.[i]?.title);
+      tracks.forEach((t, i) => t.title = media.tracks?.[i]?.title || `Track ${t.n}`);
     }
   } catch (e) { console.log('MusicBrainz nedostupný:', e.message); }
+  // Audio CD-R / burned discs often have no MusicBrainz entry: keep playback available with neutral labels.
+  for (const t of tracks) if (!t.title) t.title = `Track ${t.n}`;
+  if (!d.album) d.album = 'Unknown';
+  if (!d.artist) d.artist = 'Unknown artist';
   return disc = d;
 }
 
@@ -266,6 +270,12 @@ function sendFile(req, res, file) {
 http.createServer(async (req, res) => {
   try {
     const url = req.url.split('?')[0];
+    if (url === '/default-track-icon.png') {
+      const icon = path.join(__dirname, 'default-track-icon.png');
+      if (!fs.existsSync(icon)) return res.writeHead(404).end();
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return fs.createReadStream(icon).pipe(res);
+    }
     const track = /^\/track\/([\w.-]+)\/(\d+)$/.exec(url);
     if (url === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
