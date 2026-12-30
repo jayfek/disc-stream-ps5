@@ -262,5 +262,5 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '0.0.0.0', () => {
   Object.values(os.networkInterfaces()).flat()
     .filter(i => i.family === 'IPv4' && !i.internal)
-    .forEach(i => console.log(`Otevři na PS5: http://${i.address}:${PORT}`));
+    .forEach(i => console.log(`Open this link in your PS5/Browser: http://${i.address}:${PORT}`));
 });
