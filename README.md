@@ -1,4 +1,5 @@
 # disc-stream
+![Logo](screenshots/discstreamlogo.PNG)
 
 Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s browser on your home network) And control it wirelessly!
 
