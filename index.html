@@ -26,7 +26,13 @@ button.sel { background:var(--a); color:#171032; }
 .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
 #seek { height:18px; background:#ffffff1f; border-radius:9px; cursor:pointer; overflow:hidden; }
 #fill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
-#list button { display:flex; justify-content:space-between; gap:12px; width:100%; margin-bottom:6px; text-align:left; border-radius:12px; animation:in .4s backwards; }
+.track-row { display:flex; align-items:stretch; gap:8px; width:100%; margin-bottom:6px; animation:in .4s backwards; }
+.track-play { display:flex; flex:1; min-width:0; justify-content:space-between; align-items:center; gap:12px; text-align:left; border-radius:12px; }
+.track-play span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.track-download { display:grid; place-items:center; flex:0 0 48px; padding:8px; border-radius:12px; }
+.track-download svg { width:22px; height:22px; }
+.track-download:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
+.track-row.done .track-download { color:var(--b); }
 @keyframes in { from { opacity:0; transform:translateX(30px); } }
 #eq { display:flex; gap:4px; margin:12px 0 30px; }
 .band { flex:1; text-align:center; font-size:.65rem; }
@@ -34,6 +40,10 @@ button.sel { background:var(--a); color:#171032; }
 .meter { height:110px; margin:6px auto; width:10px; border-radius:5px; background:#ffffff1f; display:flex; align-items:flex-end; }
 .meter i { width:100%; border-radius:5px; background:var(--b); transition:height .25s; }
 #msg { min-height:1.4em; text-align:center; }
+#toast { position:fixed; left:50%; bottom:24px; z-index:20; transform:translate(-50%,18px); opacity:0; pointer-events:none; padding:13px 20px; border:1px solid #ffffff30; border-radius:14px; background:#171032ee; color:var(--ink); box-shadow:0 10px 35px #0008; text-align:center; font-size:.82rem; transition:opacity .2s,transform .2s; max-width:min(90vw,520px); }
+#toast.show { opacity:1; transform:translate(-50%,0); }
+#toast.success { border-color:var(--b); }
+#toast.error { border-color:#ff6b79; }
 @media (prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important; } }
 #words { max-height:40vh; overflow-y:auto; text-align:center; position:relative; margin:12px 0; scroll-behavior:smooth; }
 #words p { margin:10px 0; opacity:.45; transition:opacity .3s,transform .3s; }
@@ -74,6 +84,17 @@ summary { cursor:pointer; padding:14px; margin:10px 0; background:#ffffff12; bor
 @keyframes flow3 { 50% { transform:translate(25vw,-45vh) scale(1.3); } to { transform:translate(60vw,-15vh); } }
 @keyframes flow4 { 50% { transform:translate(-50vw,-20vh) scale(1.2); } to { transform:translate(-20vw,-55vh) scale(.85); } }
 #tracks { flex-basis:100%; }
+#localMini { display:grid; grid-template-columns:64px minmax(0,1fr); gap:14px; align-items:center; padding:16px; margin:16px 0 22px; border:1px solid #ffffff24; border-radius:18px; background:#ffffff0b; }
+#localMiniArt { width:64px; height:64px; border-radius:12px; display:grid; place-items:center; background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; font-size:1.5rem; }
+#localMiniTitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:.9rem; }
+#localMiniSource { opacity:.6; font-size:.68rem; margin-top:3px; }
+#localMiniSeek { height:7px; margin:10px 0 5px; background:#ffffff24; border-radius:8px; overflow:hidden; cursor:pointer; }
+#localMiniFill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
+#localMiniControls { display:flex; gap:8px; align-items:center; justify-content:flex-end; }
+#localMiniControls button { padding:8px; border-radius:50%; }
+#localMiniPlay { background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; }
+#localMiniTime { font-size:.65rem; opacity:.65; white-space:nowrap; }
+#localMini.empty { opacity:.55; }
 #exit { position:fixed; top:16px; right:16px; z-index:2; opacity:.5; }
 #exit:hover,#exit:focus { opacity:1; }
 .full #tabs,.full #tracks,.full #now,.full #time,.full #full,.full #sync { display:none!important; }
@@ -90,28 +111,6 @@ details[open] > div { animation:tabIn .35s; }
 .textbox #words { background:#fff; border-radius:16px; padding:8px 20px; -webkit-mask-image:none; mask-image:none; }
 body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-serif; color:#111; background:none; opacity:1; filter:none; transform:none; cursor:auto; }
 .textbox #sync { display:none; }
-
-/* Local player: same visual language as the From CD player */
-.local-player { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4vw; margin:24px auto; padding:0; border:0; background:transparent; }
-.local-art-wrap { position:relative; width:min(100%,56vh,420px); aspect-ratio:1; display:grid; place-items:center; }
-.local-art-wrap::before { content:""; position:absolute; inset:7%; border-radius:50%; background:conic-gradient(var(--a),var(--b),#fff8,var(--a)); box-shadow:0 0 55px color-mix(in srgb,var(--a),transparent 35%); animation:spin 12s linear infinite paused; }
-.local-player.playing .local-art-wrap::before { animation-play-state:running; }
-#libraryArtwork { position:relative; z-index:1; width:68%; aspect-ratio:1; object-fit:cover; border-radius:50%; background:linear-gradient(135deg,var(--a),var(--b)); border:8px solid #171032; box-shadow:0 8px 35px #0007; }
-.local-details { flex:1 1 300px; min-width:0; max-width:560px; }
-.local-title { font-size:clamp(1.1rem,2.4vw,1.8rem); font-weight:700; overflow-wrap:anywhere; }
-.local-artist { color:var(--b); margin-top:8px; }
-.local-album { opacity:.75; margin-top:4px; }
-.local-extra { opacity:.55; font-size:.8rem; margin-top:4px; }
-#librarySeek { height:18px; background:#ffffff1f; border-radius:9px; cursor:pointer; overflow:hidden; margin:22px 0 8px; }
-#libraryFill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
-.local-controls { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.local-buttons { margin:0; justify-content:flex-end; }
-#libraryPrev,#libraryNext { border-radius:50%; padding:14px; }
-#libraryPlay { border-radius:50%; padding:20px 24px; background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; box-shadow:0 0 25px var(--a); }
-#libraryList button { display:flex; justify-content:space-between; gap:12px; width:100%; margin-bottom:6px; text-align:left; border-radius:12px; }
-#libraryList button.sel { background:var(--a); color:#171032; }
-@media (max-width:800px) { .local-art-wrap { width:min(78vw,360px); } .local-details { flex-basis:100%; } }
-
 </style>
 <div id="bg"><i></i><i></i><i></i><i></i></div>
 <button id="exit" hidden>Exit fullscreen</button>
@@ -140,38 +139,27 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
 </section>
 
 <section id="library" hidden>
-  <h2>Scan my:</h2>
-  <div class="row" style="gap:10px;flex-wrap:wrap">
-    <button id="scanMusic">Music Folder</button>
-    <select id="usbDrive" aria-label="Select USB drive"><option value="">Select USB Drive…</option></select>
-    <button id="scanUsb">Scan USB Drive</button>
-    <button id="refreshSources">Refresh sources</button>
-  </div>
-  <p id="libraryStatus" role="status">Choose a source to scan. Only the selected source will be searched for MP3 files.</p>
-  <div id="librarySources" class="row"></div>
-  <div id="libraryPlayer" class="local-player">
-    <div class="local-art-wrap">
-      <img id="libraryArtwork" alt="Album artwork" src="" />
-    </div>
-    <div class="local-details">
-      <div id="libraryTrackTitle" class="local-title">Nothing playing</div>
-      <div id="libraryTrackArtist" class="local-artist">Local</div>
-      <div id="libraryTrackAlbum" class="local-album"></div>
-      <div id="libraryTrackExtra" class="local-extra"></div>
-      <div id="librarySeek" role="slider" aria-label="Local playback position" tabindex="0">
-        <div id="libraryFill"></div>
-      </div>
-      <div class="local-controls">
-        <span id="libraryTime">0:00 / 0:00</span>
-        <div class="row local-buttons">
-          <button id="libraryPrev" aria-label="Previous track">Prev</button>
-          <button id="libraryPlay" aria-label="Play or pause">Play</button>
-          <button id="libraryNext" aria-label="Next track">Next</button>
+  <div id="localMini" class="empty">
+    <div id="localMiniArt" aria-hidden="true">♫</div>
+    <div>
+      <h2 id="localMiniTitle">Nothing playing</h2>
+      <div id="localMiniSource">Choose a track from your Local library.</div>
+      <div id="localMiniSeek" role="slider" aria-label="Local track position" tabindex="0"><div id="localMiniFill"></div></div>
+      <div class="row" style="justify-content:space-between;margin:0">
+        <span id="localMiniTime">0:00 / 0:00</span>
+        <div id="localMiniControls">
+          <button id="localMiniPrev" aria-label="Previous local track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+          <button id="localMiniPlay" aria-label="Play or pause local track"><svg id="localMiniPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+          <button id="localMiniNext" aria-label="Next local track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
         </div>
       </div>
     </div>
   </div>
-  <audio id="libraryAudio" preload="metadata"></audio>
+  <div class="row">
+    <button id="scanLibrary">Scan PC & USB</button>
+    <span id="libraryStatus" role="status">Scan Music, Downloads and connected USB drives.</span>
+  </div>
+  <div id="librarySources" class="row"></div>
   <div id="libraryList"></div>
 </section>
 <section id="radio" hidden>
@@ -196,10 +184,19 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
 </section>
 </main>
 <p id="msg" role="status"></p>
-<audio id="audio"></audio>
+<div id="toast" role="status" aria-live="polite"></div>
+<audio id="audio"></audio><audio id="localAudio"></audio>
 <script>
-const $ = id => document.getElementById(id), audio = $('audio');
+const $ = id => document.getElementById(id), audio = $('audio'), localAudio = $('localAudio');
 const say = t => $('msg').textContent = t;
+let toastTimer;
+function notify(message, type = '') {
+  const toast = $('toast');
+  toast.textContent = message;
+  toast.className = type ? `show ${type}` : 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.className = ''; }, 3200);
+}
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let disc, cur = -1, shuffle = false, repeat = false;
 
@@ -240,113 +237,115 @@ async function load() {
     const r = await fetch('/api/disc');
     if (!r.ok) throw new Error(await r.text());
     disc = await r.json(); libraryMode = false; cur = radio = -1;
+    localAudio.pause();
     audio.removeAttribute('src'); audio.load();
     $('album').textContent = disc.album; $('artist').textContent = disc.artist;
     $('disc').style.backgroundImage = $('bg').style.backgroundImage = $('bg').style.filter = '';
     $('list').replaceChildren(...disc.tracks.map((t, i) => {
-      const b = document.createElement('button');
+      const row = document.createElement('div'); row.className = 'track-row';
+      const playButton = document.createElement('button'); playButton.className = 'track-play';
       const n = document.createElement('span'), d = document.createElement('span');
       n.textContent = `${t.n}. ${t.title || 'Track ' + t.n}`; d.textContent = mmss(t.sectors / 75);
-      b.append(n, d); b.style.animationDelay = i * 40 + 'ms'; b.onclick = () => { showTab('player'); play(i); };
-      return b;
+      playButton.append(n, d); playButton.onclick = () => { showTab('player'); play(i); };
+      const downloadButton = document.createElement('button');
+      downloadButton.className = 'track-download'; downloadButton.type = 'button';
+      downloadButton.title = `Download ${t.title || 'track ' + t.n} to PS5`;
+      downloadButton.setAttribute('aria-label', downloadButton.title);
+      downloadButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>';
+      downloadButton.onclick = async () => {
+        downloadButton.disabled = true;
+        $('saved').textContent = `Sending track ${t.n} to PS5…`;
+        try {
+          const ok = await save([t]);
+          if (ok) row.classList.add('done');
+        } finally { downloadButton.disabled = false; }
+      };
+      row.append(playButton, downloadButton); row.style.animationDelay = i * 40 + 'ms';
+      return row;
     }));
     say(''); art();
   } catch (e) { say(e.message + ' Insert a CD and try again.'); }
 }
 
 
-// PC / USB music library. The PS5 UI asks the PC server to scan one chosen source.
+// PC / USB music library
 let libraryMode = false, libraryTracks = [], libraryCurrent = -1;
-async function refreshLibrarySources() {
-  $('libraryStatus').textContent = 'Checking available sources…';
-  try {
-    const r = await fetch('/api/library/sources', { cache: 'no-store' });
-    if (!r.ok) throw new Error(await r.text());
-    const data = await r.json();
-    const select = $('usbDrive');
-    select.replaceChildren(new Option('Select USB Drive…', ''));
-    (data.usb || []).forEach(d => select.add(new Option(d.name, d.id)));
-    $('scanMusic').disabled = !data.musicAvailable;
-    $('scanUsb').disabled = !(data.usb || []).length;
-    $('libraryStatus').textContent = `${data.musicAvailable ? 'Music Folder available' : 'Music Folder not found'} · ${(data.usb || []).length} USB drive(s) detected.`;
-  } catch (e) {
-    $('libraryStatus').textContent = 'Could not list sources: ' + e.message;
-  }
-}
-async function scanLocalLibrary(source, drive = '') {
-  $('libraryStatus').textContent = 'Scanning selected source…';
+async function scanLocalLibrary() {
+  $('libraryStatus').textContent = 'Scanning Music, Downloads and USB drives…';
   $('libraryList').replaceChildren();
-  $('librarySources').textContent = '';
   try {
-    const q = new URLSearchParams({ source });
-    if (drive) q.set('drive', drive);
-    const r = await fetch('/api/library/scan?' + q.toString(), { cache: 'no-store' });
+    const r = await fetch('/api/library');
     if (!r.ok) throw new Error(await r.text());
     const data = await r.json();
     libraryTracks = data.files || [];
-    $('librarySources').textContent = libraryTracks.length ? `${libraryTracks.length} MP3 file(s) in ${libraryTracks[0].source}` : 'No MP3 files found in this source.';
-    $('libraryStatus').textContent = `Scan complete · ${libraryTracks.length} MP3 file(s) found.`;
+    const counts = {};
+    libraryTracks.forEach(t => counts[t.source] = (counts[t.source] || 0) + 1);
+    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No MP3 files found.';
+    $('libraryStatus').textContent = `${libraryTracks.length} MP3 file(s) found.`;
     renderLibrary();
   } catch (e) {
     $('libraryStatus').textContent = 'Scan failed: ' + e.message;
   }
 }
-$('scanMusic').onclick = () => scanLocalLibrary('music');
-$('scanUsb').onclick = () => {
-  const drive = $('usbDrive').value;
-  if (!drive) { $('libraryStatus').textContent = 'Select a USB Drive first.'; return; }
-  scanLocalLibrary('usb', drive);
-};
-$('refreshSources').onclick = refreshLibrarySources;
-
 function renderLibrary() {
   $('libraryList').replaceChildren(...libraryTracks.map((t, i) => {
     const b = document.createElement('button');
     const name = document.createElement('span'), source = document.createElement('span');
     name.textContent = t.name; source.textContent = `${t.source} · ${Math.max(1, Math.round(t.size / 1048576))} MB`;
-    const detail = document.createElement('span');
-    detail.textContent = [t.metadata?.artist, t.metadata?.album].filter(Boolean).join(' — '); detail.style.opacity = '.65'; detail.style.fontSize = '.8em';
-    const labels = document.createElement('span');
-    labels.style.display = 'flex'; labels.style.flexDirection = 'column'; labels.style.minWidth = '0';
-    labels.append(name, detail);
-    b.append(labels, source);
+    b.append(name, source);
     b.style.display = 'flex'; b.style.justifyContent = 'space-between';
     b.style.gap = '12px'; b.style.width = '100%'; b.style.marginBottom = '6px';
     b.style.textAlign = 'left'; b.onclick = () => playLibrary(i);
-    b.classList.toggle('sel', i === libraryCurrent);
+    b.classList.toggle('sel', libraryMode && i === libraryCurrent);
     return b;
   }));
-}
-function libraryTime(seconds) {
-  if (!Number.isFinite(seconds)) return '0:00';
-  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 function playLibrary(i) {
   const t = libraryTracks[i];
   if (!t) return;
-  libraryCurrent = i;
-  libraryMode = false; // Library has its own audio element and independent player.
-  radio = -1;
   audio.pause();
-  const m = t.metadata || {};
-  const title = m.title || t.name || 'Unknown track';
-  const artist = m.artist || 'Unknown artist';
-  const album = m.album || t.source || 'Unknown album';
-  $('libraryTrackTitle').textContent = title;
-  $('libraryTrackArtist').textContent = artist;
-  $('libraryTrackAlbum').textContent = album;
-  $('libraryTrackExtra').textContent = [m.year, m.genre, m.track ? `Track ${m.track}` : ''].filter(Boolean).join(' · ');
-  $('libraryArtwork').src = m.hasCover ? `/library-cover/${t.id}` : '';
-  $('libraryArtwork').style.visibility = 'visible';
-  $('libraryArtwork').style.background = m.hasCover ? '#222' : 'linear-gradient(135deg,#252525,#555)';
-  $('libraryAudio').src = `/library-track/${t.id}`;
-  $('libraryAudio').load();
-  $('libraryPlay').textContent = 'Pause';
-  $('libraryAudio').play().catch(() => { $('libraryPlay').textContent = 'Play'; $('libraryStatus').textContent = 'Playback could not start. Try pressing Play.'; });
+  libraryMode = true; libraryCurrent = i; cur = -1; radio = -1;
+  localAudio.defaultPlaybackRate = fx.speed;
+  localAudio.src = `/library-track/${t.id}`;
+  $('localMini').classList.remove('empty');
+  $('localMiniTitle').textContent = t.name;
+  $('localMiniSource').textContent = `${t.source} · Local library`;
+  $('localMiniFill').style.width = '0%';
+  $('localMiniTime').textContent = '0:00 / 0:00';
+  say('');
+  localAudio.play().catch(() => notify('Could not play this local file.', 'error'));
   renderLibrary();
 }
+function localStep(delta) {
+  if (!libraryTracks.length) return;
+  const nextIndex = libraryCurrent < 0 ? 0 : (libraryCurrent + delta + libraryTracks.length) % libraryTracks.length;
+  playLibrary(nextIndex);
+}
+$('localMiniPlay').onclick = () => {
+  if (!localAudio.getAttribute('src')) return localStep(1);
+  if (localAudio.paused) localAudio.play().catch(() => notify('Could not resume local playback.', 'error'));
+  else localAudio.pause();
+};
+$('localMiniPrev').onclick = () => localStep(localAudio.currentTime > 3 ? 0 : -1);
+$('localMiniNext').onclick = () => localStep(1);
+$('localMiniSeek').onclick = e => {
+  if (!localAudio.duration) return;
+  const r = $('localMiniSeek').getBoundingClientRect();
+  localAudio.currentTime = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width)) * localAudio.duration;
+};
+localAudio.onplaying = () => { $('localMiniPlayIcon').innerHTML = '<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>'; };
+localAudio.onpause = () => { $('localMiniPlayIcon').innerHTML = '<path d="M8 5v14l11-7z"/>'; };
+localAudio.ontimeupdate = () => {
+  const d = localAudio.duration || 0;
+  $('localMiniFill').style.width = (d ? localAudio.currentTime / d * 100 : 0) + '%';
+  $('localMiniTime').textContent = `${mmss(localAudio.currentTime)} / ${mmss(d)}`;
+};
+localAudio.onended = () => localStep(1);
+localAudio.onerror = () => { if (localAudio.getAttribute('src')) notify('Local file could not be played.', 'error'); };
+$('scanLibrary').onclick = scanLocalLibrary;
 
 function play(i) {
+  localAudio.pause();
   libraryMode = false;
   if (!disc || !disc.tracks[i]) return;
   cur = i; radio = -1;
@@ -359,7 +358,7 @@ function play(i) {
   audio.play().catch(() => say('Press Play.'));
 }
 function next(auto) {
-  if (libraryMode) { if (libraryCurrent + 1 < libraryTracks.length) playLibrary(libraryCurrent + 1); else if (repeat || !auto) playLibrary(0); return; }
+  
   if (radio >= 0) return tune(radio + 1);
   if (!disc) return;
   const n = disc.tracks.length;
@@ -416,16 +415,17 @@ $('later').onclick = () => { offset += .5; syncWords(); };
 // stažení do PS5
 let saving = false;
 async function save(tracks) {
-  if (saving || !tracks.length) return;
+  if (saving || !tracks.length) return false;
   saving = true;
+  notify(tracks.length === 1 ? 'Download started' : `Album download started (${tracks.length} tracks)`);
   for (let i = 0; i < tracks.length; i++) {
     $('saved').textContent = `Saving to PS5: ${i + 1} of ${tracks.length}…`;
     try {
       const r = await fetch('/download?n=' + tracks[i].n, { method: 'POST' });
       if (!r.ok) throw new Error(await r.text() || r.status);
-    } catch (e) { saving = false; $('saved').textContent = 'Saving failed: ' + e.message; return; }
+    } catch (e) { saving = false; $('saved').textContent = 'Saving failed: ' + e.message; notify('Download failed: ' + e.message, 'error'); return false; }
   }
-  saving = false; $('saved').textContent = 'Saved to PS5.';
+  saving = false; $('saved').textContent = 'Saved to PS5.'; notify('Download succeeded!', 'success'); return true;
 }
 $('save').onclick = () => cur < 0 ? $('saved').textContent = 'Choose a track first.' : save([disc.tracks[cur]]);
 $('saveAll').onclick = () => disc && save(disc.tracks);
@@ -539,6 +539,7 @@ function applyFx() {
   echo.gain.value = fx.echo / 12;
   audio.preservesPitch = audio.webkitPreservesPitch = fx.speed === 1;
   audio.defaultPlaybackRate = audio.playbackRate = radio < 0 ? fx.speed : 1;
+  localAudio.defaultPlaybackRate = localAudio.playbackRate = fx.speed;
   drawFx();
 }
 function drawFx() {
@@ -588,34 +589,6 @@ let last = 0;
   $('disc').style.boxShadow = `0 0 ${30 + data[2] / 3}px var(--a)`;
 })(0);
 
-const libraryAudio = $('libraryAudio');
-$('libraryPlay').onclick = () => {
-  if (!libraryAudio.src) return;
-  if (libraryAudio.paused) libraryAudio.play().catch(() => {});
-  else libraryAudio.pause();
-};
-$('libraryPrev').onclick = () => {
-  if (libraryCurrent > 0) playLibrary(libraryCurrent - 1);
-};
-$('libraryNext').onclick = () => {
-  if (libraryCurrent + 1 < libraryTracks.length) playLibrary(libraryCurrent + 1);
-};
-$('librarySeek').onclick = e => {
-  if (!Number.isFinite(libraryAudio.duration) || !libraryAudio.duration) return;
-  const r = $('librarySeek').getBoundingClientRect();
-  libraryAudio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * libraryAudio.duration;
-};
-libraryAudio.onplay = () => { $('libraryPlay').textContent = 'Pause'; $('libraryPlayer').classList.add('playing'); };
-libraryAudio.onpause = () => { $('libraryPlay').textContent = 'Play'; $('libraryPlayer').classList.remove('playing'); };
-libraryAudio.ontimeupdate = () => {
-  const duration = Number.isFinite(libraryAudio.duration) ? libraryAudio.duration : 0;
-  $('libraryFill').style.width = (duration ? libraryAudio.currentTime / duration * 100 : 0) + '%';
-  $('libraryTime').textContent = `${libraryTime(libraryAudio.currentTime)} / ${libraryTime(duration)}`;
-};
-libraryAudio.onended = () => {
-  if (libraryCurrent + 1 < libraryTracks.length) playLibrary(libraryCurrent + 1);
-};
-
 audio.onplaying = () => { say(''); document.body.classList.add('on'); };
 audio.onpause = () => { document.body.classList.remove('on'); };
 audio.ontimeupdate = () => {
@@ -631,7 +604,7 @@ $('seek').onclick = e => {
   if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
 };
 $('play').onclick = () => radio >= 0 ? (audio.paused ? tune(radio) : audio.pause()) : cur < 0 ? play(0) : audio.paused ? audio.play() : audio.pause();
-$('prev').onclick = () => libraryMode ? playLibrary(audio.currentTime > 3 ? libraryCurrent : Math.max(0, libraryCurrent - 1)) : radio >= 0 ? tune(radio - 1) : play(audio.currentTime > 3 ? cur : Math.max(0, cur - 1));
+$('prev').onclick = () => radio >= 0 ? tune(radio - 1) : play(audio.currentTime > 3 ? cur : Math.max(0, cur - 1));
 $('next').onclick = () => next(false);
 $('shuffle').onclick = () => $('shuffle').classList.toggle('sel', shuffle = !shuffle);
 $('repeat').onclick = () => $('repeat').classList.toggle('sel', repeat = !repeat);
@@ -641,6 +614,7 @@ $('reload').onclick = load;
 let radio = -1, stations = [];
 try { stations = JSON.parse(localStorage.stations) || []; } catch (e) {}
 function tune(i) {
+  localAudio.pause();
   if (!stations.length) return;
   radio = (i + stations.length) % stations.length; cur = -1; wanted = null; lines = [];
   $('words').textContent = ''; $('sync').hidden = true;
@@ -684,7 +658,7 @@ $('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lo
     try { localStorage.quality = key; } catch (e) {}
     $('quality').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
     if (radio >= 0) return tune(radio);
-    if (libraryMode || cur < 0) return;
+    if (cur < 0) return;
     // stejná skladba v nové kvalitě od stejného místa
     const at = audio.currentTime, paused = audio.paused;
     say('Switching quality…');
@@ -701,12 +675,12 @@ function showTab(id) {
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   showTab(b.dataset.tab);
-  if (b.dataset.tab === 'library') refreshLibrarySources();
+  if (b.dataset.tab === 'library' && !libraryTracks.length) scanLocalLibrary();
 });
 
 // průběh čtení z CD
 setInterval(async () => {
-  if (libraryMode || radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
+  if (radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
   const text = await (await fetch('/progress')).text();
   if (text && audio.readyState <= 2) say(text);
 }, 2000);
