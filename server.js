@@ -2,7 +2,8 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const crypto = require('crypto');
 const run = require('util').promisify(require('child_process').execFile);
 
-const DRIVE = process.argv[2] || 'D:';
+const WINDOWS = process.platform === 'win32', MAC = process.platform === 'darwin';
+const DRIVE = process.argv[2] || (WINDOWS ? 'D:' : ''); // macOS and Linux find the drive themselves
 const PORT = 8080;
 const MP3 = process.env.FORMAT === 'mp3'; // vyžaduje ffmpeg
 const CACHE = path.join(os.tmpdir(), 'cdplayer');
@@ -11,21 +12,40 @@ fs.mkdirSync(CACHE, { recursive: true });
 
 const ps = (...a) => run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
   path.join(__dirname, 'cd.ps1'), ...a.map(String)]);
+// cd.ps1 on Windows, cd.js on macOS and Linux. folder: where the files of a data CD are, if there is one
+const cd = WINDOWS ? {
+  toc: async drive => JSON.parse((await ps('toc', drive)).stdout),
+  rip: (...a) => ps('rip', ...a),
+  folder: async drive => /^[A-Za-z]:/.test(drive) ? drive.slice(0, 2) + path.sep : path.resolve(drive)
+} : require('./cd');
 
 let disc = null;
 
 // Local music library: Music, Downloads and removable USB drives only.
+// Linux names these folders in the user's language, for example ~/Musik
+function userFolder(name, key) {
+  const home = os.homedir();
+  if (!WINDOWS && !MAC) try {
+    const dirs = fs.readFileSync(path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'user-dirs.dirs'), 'utf8');
+    const dir = new RegExp(`^XDG_${key}_DIR="(.+)"`, 'm').exec(dirs)?.[1].replace('$HOME', home).replace(/\/$/, '');
+    if (dir && dir !== home) return dir;
+  } catch {}
+  return path.join(home, name);
+}
+const folders = dir => {
+  try { return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => ({ name: e.name, path: path.join(dir, e.name) })); }
+  catch { return []; }
+};
 let libraryFiles = [];
 let libraryScannedAt = 0;
 const AUDIO_EXT = new Set(['.mp3']);
 async function scanLibrary() {
-  const home = os.homedir();
   const roots = [
-    { name: 'Music', path: path.join(home, 'Music'), kind: 'folder' },
-    { name: 'Downloads', path: path.join(home, 'Downloads'), kind: 'folder' }
+    { name: 'Music', path: userFolder('Music', 'MUSIC'), kind: 'folder' },
+    { name: 'Downloads', path: userFolder('Downloads', 'DOWNLOAD'), kind: 'folder' }
   ];
   // Windows DriveType=2 means removable media (USB flash drives).
-  if (process.platform === 'win32') {
+  if (WINDOWS) {
     try {
       const out = await run('powershell', ['-NoProfile', '-Command',
         "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' | Select-Object -ExpandProperty DeviceID | ConvertTo-Json -Compress"]);
@@ -33,6 +53,11 @@ async function scanLibrary() {
       if (typeof drives === 'string') drives = [drives];
       for (const drive of drives) roots.push({ name: `USB (${drive})`, path: drive + '\\\\', kind: 'usb' });
     } catch (e) { console.log('USB detection:', e.message); }
+  } else {
+    // the startup disk is only a link in /Volumes, and links are left out
+    const user = os.userInfo().username;
+    for (const dir of MAC ? ['/Volumes'] : ['/media/' + user, '/run/media/' + user])
+      for (const d of folders(dir)) roots.push({ name: `USB (${d.name})`, path: d.path, kind: 'usb' });
   }
   const found = [], seen = new Set();
   function walk(dir, root, depth = 0) {
@@ -41,13 +66,13 @@ async function scanLibrary() {
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const ent of entries) {
       // Avoid symlink traversal and hidden/system directories.
-      if (ent.isSymbolicLink() || ent.name.startsWith('$')) continue;
+      if (ent.isSymbolicLink() || ent.name.startsWith('$') || ent.name.startsWith('._')) continue; // ._ files: macOS leaves them on USB drives
       const full = path.join(dir, ent.name);
       if (ent.isDirectory()) walk(full, root, depth + 1);
       else if (ent.isFile() && AUDIO_EXT.has(path.extname(ent.name).toLowerCase())) {
         let stat;
         try { stat = fs.statSync(full); } catch { continue; }
-        const key = full.toLowerCase();
+        const key = WINDOWS || MAC ? full.toLowerCase() : full;
         if (seen.has(key)) continue;
         seen.add(key);
         const id = found.length;
@@ -65,15 +90,15 @@ async function scanLibrary() {
 // MP3 files on a burned data CD are ordinary files, not CD-DA audio tracks.
 // Keep their file paths private (non-enumerable) so /api/disc never exposes PC paths.
 async function loadMp3DataDisc() {
-  if (process.platform !== 'win32') return null;
-  const root = /^[A-Za-z]:/.test(DRIVE) ? DRIVE.slice(0, 2) + path.sep : path.resolve(DRIVE);
+  const root = await cd.folder(DRIVE);
+  if (!root) return null;
   const found = [];
   function walk(dir, depth = 0) {
     if (depth > 8) return;
     let entries;
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const ent of entries) {
-      if (ent.isSymbolicLink() || ent.name.startsWith('$')) continue;
+      if (ent.isSymbolicLink() || ent.name.startsWith('$') || ent.name.startsWith('._')) continue;
       const file = path.join(dir, ent.name);
       if (ent.isDirectory()) walk(file, depth + 1);
       else if (ent.isFile() && path.extname(ent.name).toLowerCase() === '.mp3') {
@@ -111,7 +136,7 @@ async function loadMp3DataDisc() {
 
 async function loadDisc() {
   let toc = null;
-  try { toc = JSON.parse((await ps('toc', DRIVE)).stdout); }
+  try { toc = await cd.toc(DRIVE); }
   catch (e) { console.log('CD TOC unavailable; trying data-disc files:', e.message); }
 
   if (Array.isArray(toc)) {
@@ -280,7 +305,7 @@ function rip(d, t) {
         progress = `Reading track ${t.n}: ${Math.floor(size / total * 100)} %`;
         console.log(progress);
       }, 3000);
-      try { await ps('rip', DRIVE, t.lba, t.sectors, part); }
+      try { await cd.rip(DRIVE, t.lba, t.sectors, part); }
       finally { clearInterval(timer); progress = ''; }
       console.log(`Track ${t.n} ready in ${Math.round((Date.now() - started) / 1000)} s`);
       if (MP3) {
