@@ -399,17 +399,35 @@ body.bg-still #bg i { animation: none !important; transform: none !important; }
   #localPlay { width:62px; height:62px; }
 }
 
-/* Main CD player: restore the original frameless layout. */
-#player { align-items:center !important; }
-#player > div:first-child {
-  width:min(100%,56vh,520px) !important;
-  max-width:520px !important;
-  padding:0 !important;
-  border:0 !important;
-  border-radius:0 !important;
-  background:transparent !important;
-  box-shadow:none !important;
+
+/* Disc track rows: independent play and per-track PS5 download controls. */
+#list .track-row {
+  display:flex; align-items:center; gap:8px; width:100%; margin:0 0 7px;
+  animation:rowEnter .42s var(--ease-ui) both;
 }
+#list .track-row .track-play {
+  display:flex; flex:1 1 auto; min-width:0; justify-content:space-between; align-items:center;
+  gap:14px; margin:0; padding:13px 16px; text-align:left; border-radius:14px;
+  border:1px solid rgba(255,255,255,.055); background:rgba(255,255,255,.045);
+  font-size:.88rem; animation:none;
+}
+#list .track-row .track-play:hover { background:rgba(255,255,255,.10); }
+#list .track-row .track-play.sel {
+  color:#fff; border-color:color-mix(in srgb,var(--a) 60%,transparent);
+  background:linear-gradient(100deg,color-mix(in srgb,var(--a) 24%,transparent),rgba(255,255,255,.06));
+  box-shadow:inset 3px 0 var(--a);
+}
+#list .track-title { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#list .track-duration { flex:0 0 auto; color:rgba(255,255,255,.48); font-variant-numeric:tabular-nums; }
+#list .track-row .track-download {
+  display:grid; place-items:center; flex:0 0 44px; width:44px; height:44px; margin:0; padding:0;
+  border:1px solid rgba(255,255,255,.07); border-radius:13px; background:rgba(255,255,255,.045);
+  color:rgba(255,255,255,.76); transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+#list .track-row .track-download:hover { background:color-mix(in srgb,var(--a) 22%,rgba(255,255,255,.08)); color:#fff; transform:translateY(-1px); }
+#list .track-row .track-download svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+#list .track-row .track-download.done { color:#8ee6a5; border-color:rgba(142,230,165,.28); }
+#list .track-row .track-download:disabled { opacity:.65; cursor:wait; }
 
 </style>
 <div id="bg"><i></i><i></i><i></i><i></i></div>
@@ -542,15 +560,98 @@ async function load() {
     audio.removeAttribute('src'); audio.load();
     $('album').textContent = disc.album || 'Unknown'; $('artist').textContent = disc.artist || 'Unknown artist';
     $('disc').style.backgroundImage = $('bg').style.backgroundImage = $('bg').style.filter = '';
+    const durationNodes = [];
     $('list').replaceChildren(...disc.tracks.map((t, i) => {
-      const b = document.createElement('button');
-      const n = document.createElement('span'), d = document.createElement('span');
-      n.textContent = `${t.n}. ${t.title || 'Track ' + t.n}`; d.textContent = mmss(t.sectors / 75);
-      b.append(n, d); b.style.animationDelay = i * 40 + 'ms'; b.onclick = () => { showTab('player'); play(i); };
-      return b;
+      const row = document.createElement('div');
+      row.className = 'track-row';
+      row.style.animationDelay = i * 40 + 'ms';
+      const playButton = document.createElement('button');
+      playButton.type = 'button';
+      playButton.className = 'track-play';
+      const n = document.createElement('span');
+      const d = document.createElement('span');
+      n.className = 'track-title';
+      d.className = 'track-duration';
+      n.textContent = `${t.n}. ${t.title || 'Track ' + t.n}`;
+      const knownDuration = Number(t.duration) > 0 ? Number(t.duration) : (Number(t.sectors) > 0 ? Number(t.sectors) / 75 : 0);
+      d.textContent = knownDuration ? mmss(knownDuration) : '--:--';
+      durationNodes.push(d);
+      playButton.append(n, d);
+      playButton.onclick = () => { showTab('player'); play(i); };
+
+      const download = document.createElement('button');
+      download.type = 'button';
+      download.className = 'track-download';
+      download.title = 'Download to PS5';
+      download.setAttribute('aria-label', `Download ${t.title || 'Track ' + t.n} to PS5`);
+      download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M5 17v3h14v-3"/></svg>';
+      download.onclick = () => downloadDiscTrack(t, download);
+      row.append(playButton, download);
+      return row;
     }));
     say(''); art();
+    hydrateDiscDurations(disc.id, durationNodes);
   } catch (e) { say(e.message + ' Insert a CD and try again.'); }
+}
+
+// Data-CD MP3 files may not have ffprobe installed on the PC. In that case,
+// ask the browser's media parser for the exact duration, one file at a time.
+async function hydrateDiscDurations(discId, nodes) {
+  const currentDisc = disc;
+  for (let i = 0; i < currentDisc.tracks.length; i++) {
+    if (!disc || disc.id !== discId) return;
+    const track = currentDisc.tracks[i];
+    const known = Number(track.duration) > 0 ? Number(track.duration) : (Number(track.sectors) > 0 ? Number(track.sectors) / 75 : 0);
+    if (known > 0) continue;
+    const probe = new Audio();
+    probe.preload = 'metadata';
+    const duration = await new Promise(resolve => {
+      let timer;
+      const finish = value => {
+        clearTimeout(timer);
+        probe.removeEventListener('loadedmetadata', onMeta);
+        probe.removeEventListener('error', onError);
+        probe.pause();
+        probe.removeAttribute('src');
+        probe.load();
+        resolve(Number.isFinite(value) && value > 0 ? value : 0);
+      };
+      const onMeta = () => finish(probe.duration);
+      const onError = () => finish(0);
+      probe.addEventListener('loadedmetadata', onMeta);
+      probe.addEventListener('error', onError);
+      timer = setTimeout(() => finish(0), 45000);
+      probe.src = `/track/${encodeURIComponent(discId)}/${encodeURIComponent(track.n)}?q=high&meta=1`;
+      probe.load();
+    });
+    if (duration > 0 && disc && disc.id === discId) {
+      track.duration = duration;
+      track.sectors = Math.round(duration * 75);
+      if (nodes[i]) nodes[i].textContent = mmss(duration);
+    }
+  }
+}
+
+async function downloadDiscTrack(track, button) {
+  if (button.dataset.busy === '1') return;
+  button.dataset.busy = '1';
+  button.disabled = true;
+  button.textContent = '…';
+  try {
+    const r = await fetch('/download?n=' + encodeURIComponent(track.n), { method: 'POST' });
+    if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
+    button.textContent = '✓';
+    button.classList.add('done');
+    button.title = 'Saved to PS5';
+    say(`Saved to PS5: ${track.title || 'Track ' + track.n}`);
+  } catch (e) {
+    button.textContent = '↓';
+    button.title = 'Retry download to PS5';
+    say('Download failed: ' + e.message);
+  } finally {
+    button.dataset.busy = '0';
+    button.disabled = false;
+  }
 }
 
 
@@ -657,7 +758,7 @@ function play(i) {
   $('now').textContent = disc.tracks[i].title || 'Track ' + disc.tracks[i].n;
   $('nowArtist').textContent = disc.artist || '';
   audio.defaultPlaybackRate = fx.speed;
-  [...$('list').children].forEach((b, j) => b.classList.toggle('sel', i === j));
+  [...$('list').querySelectorAll('.track-play')].forEach((b, j) => b.classList.toggle('sel', i === j));
   say('Reading the track from CD…');
   loadWords(disc.tracks[i].n);
   audio.src = `/track/${disc.id}/${disc.tracks[i].n}?q=${quality}`;

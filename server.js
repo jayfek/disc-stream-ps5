@@ -62,28 +62,80 @@ async function scanLibrary() {
   return found.map(({ id, name, source, size }) => ({ id, name, source, size }));
 }
 
+// MP3 files on a burned data CD are ordinary files, not CD-DA audio tracks.
+// Keep their file paths private (non-enumerable) so /api/disc never exposes PC paths.
+async function loadMp3DataDisc() {
+  if (process.platform !== 'win32') return null;
+  const root = /^[A-Za-z]:/.test(DRIVE) ? DRIVE.slice(0, 2) + path.sep : path.resolve(DRIVE);
+  const found = [];
+  function walk(dir, depth = 0) {
+    if (depth > 8) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of entries) {
+      if (ent.isSymbolicLink() || ent.name.startsWith('$')) continue;
+      const file = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(file, depth + 1);
+      else if (ent.isFile() && path.extname(ent.name).toLowerCase() === '.mp3') {
+        try {
+          const st = fs.statSync(file);
+          found.push({ file, size: st.size, mtimeMs: st.mtimeMs });
+        } catch { /* disk changed while scanning */ }
+      }
+    }
+  }
+  walk(root);
+  if (!found.length) return null;
+  found.sort((a, b) => path.relative(root, a.file).localeCompare(path.relative(root, b.file), undefined, { numeric: true, sensitivity: 'base' }));
+  const stamp = found.map(x => `${path.relative(root, x.file)}|${x.size}|${x.mtimeMs}`).join('\n');
+  const id = 'data-' + crypto.createHash('sha1').update(stamp).digest('hex').slice(0, 32);
+  if (disc?.id === id) return disc;
+
+  const tracks = await Promise.all(found.map(async (x, i) => {
+    const base = path.basename(x.file, path.extname(x.file));
+    const title = base.replace(/^\s*\d{1,3}\s*[-_.]\s*/, '').trim() || `Track ${i + 1}`;
+    let duration = 0;
+    // ffprobe is optional. Playback still works without it; the browser reads duration itself.
+    try {
+      const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', x.file]);
+      const n = Number.parseFloat(out.stdout);
+      if (Number.isFinite(n) && n > 0) duration = n;
+    } catch { /* ffprobe not installed */ }
+    const t = { n: i + 1, title, sectors: Math.round(duration * 75) };
+    Object.defineProperty(t, 'file', { value: x.file, enumerable: false });
+    return t;
+  }));
+  console.log(`Data CD: found ${tracks.length} MP3 file(s) in ${root}`);
+  return disc = { id, tracks, album: 'Unknown', artist: 'Unknown artist', releases: [], found: false, dataDisc: true };
+}
+
 async function loadDisc() {
-  const toc = JSON.parse((await ps('toc', DRIVE)).stdout);
-  const leadout = toc.pop();
-  const audio = toc.filter(t => !t.data);
-  if (!audio.length) throw new Error('No audio tracks on this disc.');
-  // CD s datovou částí na konci: audio končí o 11400 sektorů dřív
-  const last = audio[audio.length - 1];
-  const next = toc[toc.indexOf(last) + 1];
-  const end = next ? next.lba - 11400 : leadout.lba;
-  const tracks = audio.map((t, i) => ({
-    n: t.n, lba: t.lba, sectors: (audio[i + 1] ? audio[i + 1].lba : end) - t.lba }));
+  let toc = null;
+  try { toc = JSON.parse((await ps('toc', DRIVE)).stdout); }
+  catch (e) { console.log('CD TOC unavailable; trying data-disc files:', e.message); }
 
-  const hex = (v, w) => v.toString(16).toUpperCase().padStart(w, '0');
-  const offs = Array(100).fill(0);
-  offs[0] = end + 150;
-  tracks.forEach(t => offs[t.n] = t.lba + 150);
-  const id = crypto.createHash('sha1')
-    .update(hex(tracks[0].n, 2) + hex(last.n, 2) + offs.map(o => hex(o, 8)).join(''))
-    .digest('base64').replace(/\+/g, '.').replace(/\//g, '_').replace(/=/g, '-');
+  if (Array.isArray(toc)) {
+    const leadout = toc[toc.length - 1];
+    const entries = toc.slice(0, -1);
+    const audio = entries.filter(t => !t.data);
+    if (audio.length) {
+      // Standard Audio CD / mixed-mode disc path remains unchanged.
+      const last = audio[audio.length - 1];
+      const next = entries[entries.indexOf(last) + 1];
+      const end = next ? next.lba - 11400 : leadout.lba;
+      const tracks = audio.map((t, i) => ({
+        n: t.n, lba: t.lba, sectors: (audio[i + 1] ? audio[i + 1].lba : end) - t.lba }));
 
-  if (disc && disc.id === id && disc.found) return disc;
-  const d = { id, tracks, album: 'Unknown', artist: 'Unknown artist', releases: [], found: false };
+      const hex = (v, w) => v.toString(16).toUpperCase().padStart(w, '0');
+      const offs = Array(100).fill(0);
+      offs[0] = end + 150;
+      tracks.forEach(t => offs[t.n] = t.lba + 150);
+      const id = crypto.createHash('sha1')
+        .update(hex(tracks[0].n, 2) + hex(last.n, 2) + offs.map(o => hex(o, 8)).join(''))
+        .digest('base64').replace(/\+/g, '.').replace(/\//g, '_').replace(/=/g, '-');
+
+      if (disc && disc.id === id && disc.found) return disc;
+      const d = { id, tracks, album: 'Unknown album', artist: '', releases: [], found: false };
   try {
     const q = [tracks[0].n, last.n, offs[0], ...tracks.map(t => t.lba + 150)].join('+');
     const res = await fetch(`https://musicbrainz.org/ws/2/discid/${id}?toc=${q}&fmt=json&inc=recordings+artist-credits+release-groups`,
@@ -98,14 +150,16 @@ async function loadDisc() {
         .map(r => ({ id: r.id, group: r['release-group']?.id }));
       d.album = rel.title;
       d.artist = (rel['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('');
-      tracks.forEach((t, i) => t.title = media.tracks?.[i]?.title || `Track ${t.n}`);
+      tracks.forEach((t, i) => t.title = media.tracks?.[i]?.title);
     }
-  } catch (e) { console.log('MusicBrainz nedostupný:', e.message); }
-  // Audio CD-R / burned discs often have no MusicBrainz entry: keep playback available with neutral labels.
-  for (const t of tracks) if (!t.title) t.title = `Track ${t.n}`;
-  if (!d.album) d.album = 'Unknown';
-  if (!d.artist) d.artist = 'Unknown artist';
-  return disc = d;
+      } catch (e) { console.log('MusicBrainz nedostupný:', e.message); }
+      return disc = d;
+    }
+  }
+
+  const dataDisc = await loadMp3DataDisc();
+  if (dataDisc) return dataDisc;
+  throw new Error('No audio tracks or MP3 files found on this disc.');
 }
 
 async function image(url) {
@@ -175,7 +229,7 @@ const FTP_PORT = process.env.FTP_PORT || 2121;
 const PS5_DIR = process.env.PS5_DIR || '/data/music';
 async function upload(d, t, ip) {
   const clean = x => x.replace(/[<>:"\/\\|?*\x00-\x1f]/g, '_').slice(0, 80).trim();
-  const file = await rip(d, t);
+  const file = d.dataDisc ? await cacheDataTrack(d, t) : (t.file || await rip(d, t));
   const name = `${String(t.n).padStart(2, '0')} ${clean(t.title || 'Track')}${path.extname(file)}`;
   const dir = [...PS5_DIR.split('/').filter(Boolean), clean(`${d.artist} - ${d.album}`), name];
   const url = `ftp://${ip}:${FTP_PORT}/${dir.map(encodeURIComponent).join('/')}`;
@@ -244,7 +298,9 @@ function rip(d, t) {
 
 const KBPS = { medium: 192, low: 96 }; // high = bez úprav
 async function encode(file, kbps) {
-  const out = `${file}.${kbps}.mp3`;
+  // Always write converted audio into the temp cache; optical data CDs are read-only.
+  const key = crypto.createHash('sha1').update(`${path.resolve(file)}|${kbps}`).digest('hex');
+  const out = path.join(CACHE, `${key}.mp3`);
   if (fs.existsSync(out)) return out;
   if (!jobs.has(out)) jobs.set(out, run('ffmpeg', ['-y', '-i', file, '-b:a', kbps + 'k', out + '.part.mp3'])
     .then(() => { fs.renameSync(out + '.part.mp3', out); return out; })
@@ -252,8 +308,98 @@ async function encode(file, kbps) {
   return jobs.get(out);
 }
 
+// Copy MP3s from a read-only optical disc to the PC cache before streaming.
+// This avoids random seeks against the CD drive while the browser requests byte ranges.
+async function copyOpticalFileSequential(source, destination, expectedSize) {
+  // Avoid copyFile's large/random reads on some optical drives. Read forward in
+  // small blocks and retry the exact block if the drive briefly returns EIO.
+  const input = await fs.promises.open(source, 'r');
+  let output;
+  try {
+    output = await fs.promises.open(destination, 'w');
+    const chunkSize = 64 * 1024;
+    const buffer = Buffer.allocUnsafe(chunkSize);
+    let position = 0;
+    while (position < expectedSize) {
+      const wanted = Math.min(chunkSize, expectedSize - position);
+      let bytesRead = 0, lastError;
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        try {
+          const result = await input.read(buffer, 0, wanted, position);
+          bytesRead = result.bytesRead;
+          if (bytesRead !== wanted) throw new Error(`Short read at ${position}: ${bytesRead}/${wanted} bytes`);
+          lastError = null;
+          break;
+        } catch (e) {
+          lastError = e;
+          if (attempt < 6) await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+        }
+      }
+      if (lastError) throw lastError;
+      let written = 0;
+      while (written < bytesRead) {
+        const result = await output.write(buffer, written, bytesRead - written, position + written);
+        if (!result.bytesWritten) throw new Error(`Short cache write at ${position + written}`);
+        written += result.bytesWritten;
+      }
+      position += bytesRead;
+    }
+    await output.sync();
+  } finally {
+    await input.close().catch(() => {});
+    if (output) await output.close().catch(() => {});
+  }
+}
+
+async function cacheDataTrack(d, t) {
+  const source = t.file;
+  if (!source) throw new Error('Data CD track path is missing.');
+  const key = crypto.createHash('sha1').update(`${d.id}|${t.n}|${source}`).digest('hex');
+  const target = path.join(CACHE, `data-${key}.mp3`);
+  try {
+    const [srcStat, dstStat] = await Promise.all([
+      fs.promises.stat(source), fs.promises.stat(target).catch(() => null)
+    ]);
+    if (dstStat && dstStat.size === srcStat.size) return target;
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
+
+  if (!jobs.has(target)) {
+    const job = (async () => {
+      let lastError;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const part = `${target}.${process.pid}.${attempt}.part`;
+        try {
+          await fs.promises.rm(part, { force: true });
+          const srcStat = await fs.promises.stat(source);
+          await copyOpticalFileSequential(source, part, srcStat.size);
+          const copiedStat = await fs.promises.stat(part);
+          if (copiedStat.size !== srcStat.size) throw new Error(`Copied MP3 size mismatch (${copiedStat.size}/${srcStat.size}).`);
+          await fs.promises.rename(part, target);
+          console.log(`Cached data-CD track ${t.n} on PC (${copiedStat.size} bytes)`);
+          return target;
+        } catch (e) {
+          lastError = e;
+          await fs.promises.rm(part, { force: true }).catch(() => {});
+          if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 700 * attempt));
+        }
+      }
+      throw new Error(`Cannot copy MP3 from ${source}: ${lastError?.code || lastError?.message || 'read error'}. Check the disc surface and optical drive.`);
+    })().finally(() => jobs.delete(target));
+    jobs.set(target, job);
+  }
+  return jobs.get(target);
+}
+
 function sendFile(req, res, file) {
-  const size = fs.statSync(file).size;
+  let size;
+  try { size = fs.statSync(file).size; }
+  catch (e) {
+    console.error(`Audio file unavailable: ${file}: ${e.message}`);
+    if (!res.headersSent) res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Audio file is unavailable. Rescan the disc or library.');
+    return;
+  }
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
   let a = 0, b = size - 1;
   if (m) {
@@ -264,18 +410,20 @@ function sendFile(req, res, file) {
   res.writeHead(m ? 206 : 200, {
     'Content-Type': file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav', 'Accept-Ranges': 'bytes',
     'Content-Length': b - a + 1, ...(m && { 'Content-Range': `bytes ${a}-${b}/${size}` }) });
-  fs.createReadStream(file, { start: a, end: b }).pipe(res);
+
+  const stream = fs.createReadStream(file, { start: a, end: b });
+  stream.on('error', e => {
+    console.error(`Audio stream read error (${file}): ${e.code || e.message}`);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Audio read failed. Try playing the track again.');
+    else if (!res.destroyed) res.destroy();
+  });
+  res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+  stream.pipe(res);
 }
 
 http.createServer(async (req, res) => {
   try {
     const url = req.url.split('?')[0];
-    if (url === '/default-track-icon.png') {
-      const icon = path.join(__dirname, 'default-track-icon.png');
-      if (!fs.existsSync(icon)) return res.writeHead(404).end();
-      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
-      return fs.createReadStream(icon).pipe(res);
-    }
     const track = /^\/track\/([\w.-]+)\/(\d+)$/.exec(url);
     if (url === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -316,10 +464,12 @@ http.createServer(async (req, res) => {
       const i = disc.tracks.findIndex(t => t.n === +track[2]);
       if (i < 0) return res.writeHead(404).end();
       const d = disc, kbps = KBPS[new URL(req.url, 'http://x').searchParams.get('q')];
-      let file = await rip(d, d.tracks[i]);
+      let file = d.dataDisc
+        ? await cacheDataTrack(d, d.tracks[i])
+        : (d.tracks[i].file || await rip(d, d.tracks[i]));
       if (kbps) file = await encode(file, kbps);
       sendFile(req, res, file);
-      if (d.tracks[i + 1]) rip(d, d.tracks[i + 1]).catch(() => {}); // přednačtení
+      if (!d.tracks[i].file && d.tracks[i + 1] && !d.tracks[i + 1].file) rip(d, d.tracks[i + 1]).catch(() => {}); // CD přednačtení
     } else res.writeHead(404).end();
   } catch (e) {
     console.error(e.message);
@@ -327,7 +477,17 @@ http.createServer(async (req, res) => {
     res.end((e.stderr || e.message).split('\n')[0]);
   }
 }).listen(PORT, '0.0.0.0', () => {
+  const logo = String.raw` ____ ___ ____   ____     ____ _____ ____  _____    _    __  __
+|  _ \_ _/ ___| / ___|   / ___|_   _|  _ \| ____|  / \  |  \/  |
+| | | | |\___ \| |   ____\___ \ | | | | |_) |  _|   / _ \ | |\/| |
+| |_| | | ___) | |__|_____|__) || | |  _ <| |___ / ___ \ | |  | |
+|____/___|____/ \____|   |____/ |_| |_| \_\_____/_/   \_\_|  |_|`;
+  const green = '\x1b[32m';
+  const reset = '\x1b[0m';
+  console.log('\n' + logo + '\n');
+  console.log(`${green}Open this IP in your PS5:${reset}`);
   Object.values(os.networkInterfaces()).flat()
     .filter(i => i.family === 'IPv4' && !i.internal)
-    .forEach(i => console.log(`Otevři na PS5: http://${i.address}:${PORT}`));
+    .forEach(i => console.log(`${green}http://${i.address}:${PORT}${reset}`));
+  console.log('');
 });
