@@ -30,7 +30,7 @@ The PC reads the disc and runs a small NodeJS server. The console only opens a w
 3. In that folder run (replace `D:` with your drive letter):
 
    ```
-   node server.js D:
+   node server.js
    ```
 
 4. Allow Node.js through Windows Firewall for **private** networks.
