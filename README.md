@@ -1,10 +1,10 @@
 # disc-stream
 
-Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s browser on your home network).
+Play your audio CDs from a Windows PC in the PS5 browser (or any other device´s browser on your home network) And control it wirelessly!
 
-The PC reads the disc and runs a small NodeJS server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it.
+The PC reads the disc and runs a small NodeJS server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it. Lyrics are being fetched from lrc.red 
 
-![Player](screenshots/player.png)
+![Player](screenshots/playerv2.PNG)
 
 ## Features
 
