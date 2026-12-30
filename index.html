@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CD Player</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { --a:#ff5fa2; --b:#46e0d0; --ink:#f6f2ff; }
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; padding:3vw; color:var(--ink); background:#171032; font:18px/1.4 Unbounded,"Trebuchet MS",sans-serif; }
+#bg { position:fixed; inset:-80px; z-index:-1; background:radial-gradient(circle at 20% 20%,var(--a),transparent 55%),radial-gradient(circle at 80% 80%,var(--b),transparent 55%); opacity:.4; animation:drift 18s ease-in-out infinite alternate; transition:opacity 1s; }
+@keyframes drift { to { transform:translate(50px,-40px) scale(1.12); } }
+main { display:grid; grid-template-columns:minmax(300px,5fr) 6fr; gap:4vw; }
+@media (max-width:800px) { main { grid-template-columns:1fr; } }
+#stage { position:relative; aspect-ratio:1; max-width:560px; width:100%; margin:auto; }
+canvas { position:absolute; inset:0; width:100%; height:100%; }
+#disc { position:absolute; inset:17%; border-radius:50%; background:conic-gradient(var(--a),var(--b),#fff6,var(--a)) center/cover; box-shadow:0 0 60px var(--a); animation:spin 9s linear infinite paused; }
+#disc::after { content:""; position:absolute; inset:41%; border-radius:50%; background:#171032; border:10px solid #fff9; }
+.on #disc { animation-play-state:running; }
+@keyframes spin { to { transform:rotate(1turn); } }
+h1 { margin:0; font-size:clamp(1.4rem,3vw,2.6rem); } h2 { margin:6px 0 18px; font:400 1rem Unbounded,sans-serif; color:var(--b); }
+button,input { font:inherit; color:inherit; background:#ffffff12; border:2px solid transparent; border-radius:30px; padding:10px 18px; }
+button { cursor:pointer; transition:transform .15s,box-shadow .2s; }
+button:hover,button:focus-visible { border-color:var(--b); box-shadow:0 0 18px var(--b); transform:scale(1.04); }
+button.sel { background:var(--a); color:#171032; }
+.row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
+#seek { height:18px; background:#ffffff1f; border-radius:9px; cursor:pointer; overflow:hidden; }
+#fill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
+#list button { display:flex; justify-content:space-between; gap:12px; width:100%; margin-bottom:6px; text-align:left; border-radius:12px; animation:in .4s backwards; }
+@keyframes in { from { opacity:0; transform:translateX(30px); } }
+#eq { display:flex; gap:4px; margin:12px 0 30px; }
+.band { flex:1; text-align:center; font-size:.65rem; }
+.band button { padding:4px 0; width:100%; }
+.meter { height:110px; margin:6px auto; width:10px; border-radius:5px; background:#ffffff1f; display:flex; align-items:flex-end; }
+.meter i { width:100%; border-radius:5px; background:var(--b); transition:height .25s; }
+#msg { min-height:1.4em; text-align:center; }
+@media (prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important; } }
+#words { max-height:40vh; overflow-y:auto; text-align:center; position:relative; margin:12px 0; scroll-behavior:smooth; }
+#words p { margin:10px 0; opacity:.45; transition:opacity .3s,transform .3s; }
+#words p.now { opacity:1; transform:scale(1.08); color:var(--b); text-shadow:0 0 14px var(--b); }
+.row { align-items:center; }
+button svg { display:block; width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+button svg.fill { fill:currentColor; stroke:none; }
+#prev,#next,#shuffle,#repeat { border-radius:50%; padding:14px; }
+#play { border-radius:50%; padding:24px; background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; box-shadow:0 0 30px var(--a); }
+#play svg { width:36px; height:36px; }
+#play:active { transform:scale(.9); }
+#play .i-pause,.on #play .i-play { display:none; }
+.on #play .i-pause { display:block; animation:pop .3s; }
+@keyframes pop { from { transform:scale(.3) rotate(-60deg); } }
+#words { max-height:46vh; scroll-behavior:auto; -webkit-mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent); mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent); }
+#words:empty { display:none; }
+#words p { margin:16px 8%; cursor:pointer; font-size:1.05rem; opacity:.25; filter:blur(1.5px); transform:scale(.92); transition:all .5s cubic-bezier(.2,.8,.2,1); }
+#words p.near { opacity:.6; filter:none; transform:scale(.97); }
+#words p.now { opacity:1; filter:none; transform:scale(1.1); font-weight:700; text-shadow:none; color:transparent; background:linear-gradient(90deg,var(--b) var(--p,0%),#fff var(--p,0%)); -webkit-background-clip:text; background-clip:text; }
+#words.plain p { opacity:.9; filter:none; transform:none; }
+[hidden] { display:none!important; }
+#tabs { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; margin-bottom:3vh; }
+main { display:block; max-width:1100px; margin:auto; }
+#player { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4vw; }
+#player > div:first-child { width:min(100%,56vh,520px); }
+#lyrics { flex:1 1 300px; }
+#lyrics:has(#words:empty) { display:none; }
+#now { text-align:center; min-height:1.4em; }
+summary { cursor:pointer; padding:14px; margin:10px 0; background:#ffffff12; border-radius:14px; }
+#bg { inset:0; overflow:hidden; opacity:1; animation:none; background:#171032; --c1:#ff5fa2; --c2:#46e0d0; --c3:#7b4dff; --c4:#ff9d4d; }
+#bg i { position:absolute; width:90vmax; height:90vmax; border-radius:50%; opacity:.75; will-change:transform; background:radial-gradient(closest-side,var(--c1),transparent); left:-30vmax; top:-30vmax; animation:flow1 17s ease-in-out infinite alternate; }
+#bg i:nth-child(2) { background:radial-gradient(closest-side,var(--c2),transparent); left:auto; right:-30vmax; animation:flow2 21s ease-in-out infinite alternate; }
+#bg i:nth-child(3) { background:radial-gradient(closest-side,var(--c3),transparent); top:auto; bottom:-40vmax; animation:flow3 14s ease-in-out infinite alternate; }
+#bg i:nth-child(4) { background:radial-gradient(closest-side,var(--c4),transparent); left:auto; top:auto; right:-35vmax; bottom:-35vmax; animation:flow4 25s ease-in-out infinite alternate; }
+#bg::after { content:""; position:absolute; inset:0; background:#0f082470; }
+@keyframes flow1 { 50% { transform:translate(45vw,15vh) scale(1.25); } to { transform:translate(20vw,50vh) scale(.8); } }
+@keyframes flow2 { 50% { transform:translate(-30vw,40vh) scale(.8); } to { transform:translate(-55vw,10vh) scale(1.3); } }
+@keyframes flow3 { 50% { transform:translate(25vw,-45vh) scale(1.3); } to { transform:translate(60vw,-15vh); } }
+@keyframes flow4 { 50% { transform:translate(-50vw,-20vh) scale(1.2); } to { transform:translate(-20vw,-55vh) scale(.85); } }
+#tracks { flex-basis:100%; }
+#exit { position:fixed; top:16px; right:16px; z-index:2; opacity:.5; }
+#exit:hover,#exit:focus { opacity:1; }
+.full #tabs,.full #tracks,.full #now,.full #time,.full #full,.full #sync { display:none!important; }
+.full #player { min-height:94vh; flex-wrap:nowrap; }
+.full #player > .row { display:none; }
+.full #words { max-height:80vh; }
+.full #words p { font-size:1.5rem; }
+@media (max-width:800px) { .full #player { flex-wrap:wrap; } }
+main > section:not([hidden]) { animation:tabIn .4s cubic-bezier(.2,.8,.2,1); }
+@keyframes tabIn { from { opacity:0; transform:translateY(24px) scale(.98); } }
+details[open] > div { animation:tabIn .35s; }
+.square #disc { inset:6%; border-radius:22px; animation:none; }
+.square #disc::after, .square #viz { display:none; }
+.textbox #words { background:#fff; border-radius:16px; padding:8px 20px; -webkit-mask-image:none; mask-image:none; }
+body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-serif; color:#111; background:none; opacity:1; filter:none; transform:none; cursor:auto; }
+.textbox #sync { display:none; }
+</style>
+<div id="bg"><i></i><i></i><i></i><i></i></div>
+<button id="exit" hidden>Exit fullscreen</button>
+<nav id="tabs">
+  <button data-tab="player" class="sel">Player</button><button data-tab="radio">Radio</button><button data-tab="sound">Sound</button><button data-tab="custom">Customize</button><button data-tab="more">More</button>
+</nav>
+<main>
+<section id="player">
+  <div>
+    <div id="stage"><canvas id="viz" width="600" height="600"></canvas><div id="disc"></div></div>
+    <h2 id="now"></h2>
+    <div id="seek"><div id="fill"></div></div>
+    <div class="row"><span id="time">0:00 / 0:00</span></div>
+    <div class="row"><button id="prev" aria-label="Previous"><svg class="fill" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button id="play" aria-label="Play or pause"><svg class="fill i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="fill i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg></button><button id="next" aria-label="Next"><svg class="fill" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
+  </div>
+  <div id="lyrics">
+    <div id="words"></div>
+    <div class="row" id="sync" hidden><button id="earlier">Lyrics earlier</button><button id="later">Lyrics later</button><span>Lyrics: lrc.red</span></div>
+  </div>
+  <div class="row" style="flex-basis:100%"><button id="full">Fullscreen (experimental)</button></div>
+  <div id="tracks">
+  <h1 id="album"></h1><h2 id="artist"></h2>
+  <div class="row"><button id="shuffle" aria-label="Shuffle"><svg class="" viewBox="0 0 24 24"><path d="M3 7h4l10 10h4m-3-3 3 3-3 3M3 17h4l3-3m4-4 3-3h4m-3-3 3 3-3 3"/></svg></button><button id="repeat" aria-label="Repeat"><svg class="" viewBox="0 0 24 24"><path d="M4 12V9a3 3 0 0 1 3-3h13m-3-3 3 3-3 3M20 12v3a3 3 0 0 1-3 3H4m3 3-3-3 3-3"/></svg></button></div>
+  <div id="list"></div>
+</div>
+</section>
+
+<section id="radio" hidden>
+  <div class="row" id="stations"></div>
+  <div class="row"><input id="rname" placeholder="Station name"><input id="rurl" placeholder="http://stream link"><button id="radd">Add and play</button></div>
+</section>
+<section id="sound" hidden>
+  <div class="row" id="quality"><span>Quality</span></div>
+  <div class="row"><button id="eqOn">Turn on equalizer, effects and visualizer</button></div>
+  <details><summary>Equalizer</summary><div class="row" id="presets" hidden></div><div id="eq" hidden></div></details>
+  <details><summary>Effects</summary><div id="fx" hidden><div class="row" id="fxSet"></div><div id="fxAdj"></div></div></details>
+</section>
+<section id="custom" hidden>
+  <div class="row" id="artStyle"><span>Artwork</span></div>
+  <div class="row" id="lyricStyle"><span>Lyrics</span></div>
+</section>
+<section id="more" hidden>
+  <div class="row"><button id="save">Download track</button><button id="saveAll">Download album</button></div>
+  <p id="saved" role="status"></p>
+  <div class="row"><input id="q" placeholder="Artist and album"><button id="find">Find cover</button></div>
+  <div class="row"><button id="reload">Reload CD</button></div>
+</section>
+</main>
+<p id="msg" role="status"></p>
+<audio id="audio"></audio>
+<script>
+const $ = id => document.getElementById(id), audio = $('audio');
+const say = t => $('msg').textContent = t;
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let disc, cur = -1, shuffle = false, repeat = false;
+
+function art(q) {
+  const img = new Image(), url = `/cover?v=${Date.now()}` + (q ? '&q=' + encodeURIComponent(q) : '');
+  img.onload = () => {
+    $('disc').style.backgroundImage = `url(${img.src})`;
+    // barvy rozhraní podle obalu
+    try {
+      const c = document.createElement('canvas').getContext('2d');
+      c.drawImage(img, 0, 0, 8, 8);
+      const px = c.getImageData(0, 0, 8, 8).data;
+      let best = [0, 0, 0], score = -1;
+      // jedna výrazná barva z každé čtvrtiny obalu
+      [[0,0], [4,0], [0,4], [4,4]].forEach(([x0, y0], n) => {
+        let pick = [0, 0, 0], top = -1;
+        for (let y = y0; y < y0 + 4; y++) for (let x = x0; x < x0 + 4; x++) {
+          const k = (y * 8 + x) * 4, p = [px[k], px[k+1], px[k+2]], v = Math.max(...p) - Math.min(...p) + Math.max(...p) / 4;
+          if (v > top) { top = v; pick = p; }
+        }
+        $('bg').style.setProperty('--c' + (n + 1), `rgb(${pick})`);
+      });
+      for (let i = 0; i < px.length; i += 4) {
+        const p = [px[i], px[i+1], px[i+2]], v = Math.max(...p) - Math.min(...p);
+        if (v > score) { score = v; best = p; }
+      }
+      if (score > 40) document.documentElement.style.setProperty('--a', `rgb(${best.map(v => Math.round(v * .6 + 102))})`);
+    } catch (e) {}
+    say('');
+  };
+  img.onerror = () => say('No cover found. Type the artist and album, then press Find cover.');
+  img.src = url;
+}
+
+async function load() {
+  say('Loading CD…');
+  try {
+    const r = await fetch('/api/disc');
+    if (!r.ok) throw new Error(await r.text());
+    disc = await r.json(); cur = radio = -1;
+    audio.removeAttribute('src'); audio.load();
+    $('album').textContent = disc.album; $('artist').textContent = disc.artist;
+    $('disc').style.backgroundImage = $('bg').style.backgroundImage = $('bg').style.filter = '';
+    $('list').replaceChildren(...disc.tracks.map((t, i) => {
+      const b = document.createElement('button');
+      const n = document.createElement('span'), d = document.createElement('span');
+      n.textContent = `${t.n}. ${t.title || 'Track ' + t.n}`; d.textContent = mmss(t.sectors / 75);
+      b.append(n, d); b.style.animationDelay = i * 40 + 'ms'; b.onclick = () => { showTab('player'); play(i); };
+      return b;
+    }));
+    say(''); art();
+  } catch (e) { say(e.message + ' Insert a CD and try again.'); }
+}
+
+function play(i) {
+  if (!disc || !disc.tracks[i]) return;
+  cur = i; radio = -1;
+  $('now').textContent = disc.tracks[i].title || 'Track ' + disc.tracks[i].n;
+  audio.defaultPlaybackRate = fx.speed;
+  [...$('list').children].forEach((b, j) => b.classList.toggle('sel', i === j));
+  say('Reading the track from CD…');
+  loadWords(disc.tracks[i].n);
+  audio.src = `/track/${disc.id}/${disc.tracks[i].n}?q=${quality}`;
+  audio.play().catch(() => say('Press Play.'));
+}
+function next(auto) {
+  if (radio >= 0) return tune(radio + 1);
+  if (!disc) return;
+  const n = disc.tracks.length;
+  if (shuffle && n > 1) return play((cur + 1 + Math.floor(Math.random() * (n - 1))) % n);
+  if (cur + 1 < n) play(cur + 1); else if (repeat || !auto) play(0);
+}
+
+// texty
+let lines = [], offset = 0, active = -1, wanted;
+async function loadWords(n) {
+  const key = wanted = disc.id + n;
+  lines = []; offset = 0; active = -1; $('sync').hidden = true;
+  $('words').textContent = 'Looking for lyrics…';
+  try {
+    const r = await fetch('/lyrics?n=' + n);
+    if (!r.ok) throw new Error();
+    const got = await r.json();
+    if (key !== wanted) return;
+    lines = got;
+    $('words').replaceChildren(...lines.map(l => Object.assign(document.createElement('p'), { textContent: l.text })));
+    if (!lines.length) $('words').textContent = 'No lyrics found for this song.';
+    $('words').scrollTop = 0;
+    $('sync').hidden = !lines.length;
+  } catch (e) { if (key === wanted) $('words').textContent = 'Could not download the lyrics.'; }
+}
+function syncWords() {
+  let i = -1;
+  lines.forEach((l, j) => { if (l.time !== null && l.time + offset <= audio.currentTime) i = j; });
+  const box = $('words'), els = box.children;
+  box.classList.toggle('plain', !lines.some(l => l.time !== null));
+  if (i !== active) {
+    active = i;
+    [...els].forEach((p, j) => p.className = j === i ? 'now' : Math.abs(j - i) === 1 ? 'near' : '');
+  }
+  if (i < 0 || !els[i]) return;
+  // výplň řádku je odhad podle začátku dalšího řádku
+  const start = lines[i].time + offset, end = Math.min(lines[i + 1]?.time + offset || start + 5, start + 7);
+  els[i].style.setProperty('--p', Math.min(100, (audio.currentTime - start) / Math.max(.5, end - start) * 100) + '%');
+}
+(function follow() {
+  requestAnimationFrame(follow);
+  if (!lines.length) return;
+  if (!audio.paused) syncWords();
+  const box = $('words'), p = box.children[active];
+  if (p && !box.matches(':hover') && !document.body.classList.contains('textbox')) box.scrollTop += (p.offsetTop + p.offsetHeight / 2 - box.clientHeight / 2 - box.scrollTop) * .09;
+})();
+$('words').onclick = e => {
+  const i = [...$('words').children].indexOf(e.target);
+  if (lines[i]?.time != null && !document.body.classList.contains('textbox')) { audio.currentTime = Math.max(0, lines[i].time + offset); audio.play(); }
+};
+$('earlier').onclick = () => { offset -= .5; syncWords(); };
+$('later').onclick = () => { offset += .5; syncWords(); };
+
+// stažení do PS5
+let saving = false;
+async function save(tracks) {
+  if (saving || !tracks.length) return;
+  saving = true;
+  for (let i = 0; i < tracks.length; i++) {
+    $('saved').textContent = `Saving to PS5: ${i + 1} of ${tracks.length}…`;
+    try {
+      const r = await fetch('/download?n=' + tracks[i].n, { method: 'POST' });
+      if (!r.ok) throw new Error(await r.text() || r.status);
+    } catch (e) { saving = false; $('saved').textContent = 'Saving failed: ' + e.message; return; }
+  }
+  saving = false; $('saved').textContent = 'Saved to PS5.';
+}
+$('save').onclick = () => cur < 0 ? $('saved').textContent = 'Choose a track first.' : save([disc.tracks[cur]]);
+$('saveAll').onclick = () => disc && save(disc.tracks);
+
+// ekvalizér (Web Audio)
+const HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const PRESETS = { Flat:[0,0,0,0,0,0,0,0,0,0], Bass:[8,7,5,3,1,0,0,0,0,0], Rock:[5,4,2,0,-2,-1,2,4,5,5],
+  Pop:[-1,0,2,4,5,4,2,0,-1,-1], Vocals:[-3,-3,-1,1,4,5,4,2,0,-2], Treble:[0,0,0,0,0,1,3,5,7,8] };
+let gains = PRESETS.Flat.slice(), filters = [], pre, analyser, data;
+try { gains = JSON.parse(localStorage.eq) || gains; } catch (e) {}
+
+function draw() {
+  $('eq').replaceChildren(...HZ.map((f, i) => {
+    const el = document.createElement('div'); el.className = 'band';
+    el.innerHTML = `<button>+</button><div class="meter"><i style="height:${(gains[i] + 12) / .24}%"></i></div><button>−</button><div>${f < 1000 ? f : f / 1000 + 'k'}</div><div>${gains[i] > 0 ? '+' : ''}${gains[i]}</div>`;
+    const [up, down] = el.querySelectorAll('button');
+    up.onclick = () => set(i, 2); down.onclick = () => set(i, -2);
+    return el;
+  }));
+}
+function apply() {
+  filters.forEach((f, i) => f.gain.value = gains[i]);
+  if (pre) pre.gain.value = Math.pow(10, -Math.max(0, ...gains) / 20); // proti zkreslení
+  try { localStorage.eq = JSON.stringify(gains); } catch (e) {}
+}
+function set(i, step) {
+  gains[i] = Math.max(-12, Math.min(12, gains[i] + step));
+  const sign = step > 0 ? 0 : 1;
+  apply(); draw(); $('eq').children[i].querySelectorAll('button')[sign].focus();
+}
+$('eqOn').onclick = () => {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let node = pre = ctx.createGain();
+    filters = HZ.map(f => {
+      const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.4;
+      node.connect(b); node = b; return b;
+    });
+    analyser = ctx.createAnalyser(); analyser.fftSize = 256; data = new Uint8Array(128);
+    buildFx(ctx, node, analyser); analyser.connect(ctx.destination);
+    ctx.createMediaElementSource(audio).connect(pre);
+    ctx.resume(); apply(); draw();
+    $('eq').hidden = $('presets').hidden = false; $('eqOn').hidden = true;
+    $('fx').hidden = false;
+  } catch (e) { say('This browser does not support the equalizer.'); }
+};
+$('presets').append(...Object.keys(PRESETS).map(name => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => { gains = PRESETS[name].slice(); apply(); draw(); };
+  return b;
+}));
+
+// efekty: pitch v půltónech, rychlost, dozvuk a ozvěna 0–10
+const CLEAN = { pitch:0, speed:1, reverb:0, echo:0, tone:'', pan:false };
+const FX = { 'No effect':{}, Chipmunk:{ speed:1.5 }, 'Deep voice':{ pitch:-5 },
+  Nightcore:{ speed:1.25 }, 'Slowed + reverb':{ speed:.85, reverb:5 }, 'Cathedral':{ reverb:9 },
+  'Echo':{ echo:6 }, 'Underwater':{ tone:'lowpass' }, Telephone:{ tone:'bandpass' }, '8D':{ pan:true, reverb:2 } };
+let fx = { ...CLEAN }, nodes;
+
+function shifter(ctx) {
+  const node = ctx.createScriptProcessor(2048, 2, 2), N = 16384, W = 2048;
+  const ring = [new Float32Array(N), new Float32Array(N)];
+  let w = 0, p = 0;
+  node.onaudioprocess = e => {
+    const ratio = Math.pow(2, fx.pitch / 12), len = e.inputBuffer.length;
+    const inp = [0, 1].map(c => e.inputBuffer.getChannelData(c));
+    const out = [0, 1].map(c => e.outputBuffer.getChannelData(c));
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < 2; c++) { ring[c][w] = inp[c][i]; out[c][i] = 0; }
+      for (const q of [p, (p + .5) % 1]) {
+        const gain = Math.sin(Math.PI * q) ** 2, pos = (w - q * W - 2 + N) % N;
+        const a = Math.floor(pos), f = pos - a;
+        for (let c = 0; c < 2; c++) out[c][i] += gain * (ring[c][a] * (1 - f) + ring[c][(a + 1) % N] * f);
+      }
+      p = (p + (1 - ratio) / W + 1) % 1;
+      w = (w + 1) % N;
+    }
+  };
+  return node;
+}
+function buildFx(ctx, from, to) {
+  const input = ctx.createGain(), tone = ctx.createBiquadFilter();
+  const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+  const conv = ctx.createConvolver(), wet = ctx.createGain();
+  const delay = ctx.createDelay(1), loop = ctx.createGain(), echo = ctx.createGain();
+  const ir = ctx.createBuffer(2, ctx.sampleRate * 3, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+  }
+  conv.buffer = ir; delay.delayTime.value = .33; loop.gain.value = .45;
+  from.connect(input); tone.connect(pan); pan.connect(to);
+  pan.connect(conv); conv.connect(wet); wet.connect(to);
+  pan.connect(delay); delay.connect(loop); loop.connect(delay); delay.connect(echo); echo.connect(to);
+  nodes = { ctx, input, tone, pan, wet, echo, shift: null };
+  setInterval(() => { if (pan.pan) pan.pan.value = fx.pan ? Math.sin(ctx.currentTime * .9) : 0; }, 50);
+  applyFx();
+}
+function applyFx() {
+  const { input, tone, wet, echo, ctx } = nodes;
+  // posun výšky je v cestě jen když je potřeba
+  input.disconnect();
+  if (nodes.shift) nodes.shift.disconnect();
+  if (fx.pitch) {
+    nodes.shift = nodes.shift || shifter(ctx);
+    input.connect(nodes.shift); nodes.shift.connect(tone);
+  } else input.connect(tone);
+  tone.type = fx.tone || 'allpass';
+  tone.frequency.value = fx.tone === 'lowpass' ? 500 : 1500;
+  wet.gain.value = fx.reverb / 25;
+  echo.gain.value = fx.echo / 12;
+  audio.preservesPitch = audio.webkitPreservesPitch = fx.speed === 1;
+  audio.defaultPlaybackRate = audio.playbackRate = radio < 0 ? fx.speed : 1;
+  drawFx();
+}
+function drawFx() {
+  const rows = [['pitch', 'Pitch', 1, -12, 12], ['speed', 'Speed', .05, .5, 2],
+    ['reverb', 'Reverb', 1, 0, 10], ['echo', 'Echo', 1, 0, 10]];
+  $('fxAdj').replaceChildren(...rows.map(([key, label, step, min, max]) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const text = document.createElement('span'); text.textContent = `${label}: ${fx[key]}`;
+    const buttons = [-1, 1].map(dir => {
+      const b = document.createElement('button'); b.textContent = dir < 0 ? '−' : '+'; b.id = key + dir;
+      b.onclick = () => {
+        fx[key] = Math.round(Math.max(min, Math.min(max, fx[key] + dir * step)) * 100) / 100;
+        applyFx(); $(b.id).focus();
+      };
+      return b;
+    });
+    row.append(buttons[0], text, buttons[1]);
+    return row;
+  }));
+}
+$('fxSet').append(...Object.keys(FX).map(name => {
+  const b = document.createElement('button'); b.textContent = name;
+  b.onclick = () => {
+    fx = { ...CLEAN, ...FX[name] };
+    [...$('fxSet').children].forEach(x => x.classList.toggle('sel', x === b));
+    applyFx();
+  };
+  return b;
+}));
+
+// kruhové spektrum kolem disku
+const g = $('viz').getContext('2d');
+let last = 0;
+(function frame(t) {
+  requestAnimationFrame(frame);
+  if (!analyser || t - last < 33) return;
+  last = t; analyser.getByteFrequencyData(data);
+  g.clearRect(0, 0, 600, 600); g.lineWidth = 5; g.lineCap = 'round';
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--a');
+  g.beginPath();
+  for (let i = 0; i < 96; i++) {
+    const v = data[i < 48 ? i : 95 - i] / 255, a = i / 96 * Math.PI * 2 + Math.PI / 2, r = 208 + v * 84;
+    g.moveTo(300 + Math.cos(a) * 208, 300 + Math.sin(a) * 208);
+    g.lineTo(300 + Math.cos(a) * r, 300 + Math.sin(a) * r);
+  }
+  g.stroke();
+  $('disc').style.boxShadow = `0 0 ${30 + data[2] / 3}px var(--a)`;
+})(0);
+
+audio.onplaying = () => { say(''); document.body.classList.add('on'); };
+audio.onpause = () => { document.body.classList.remove('on'); };
+audio.ontimeupdate = () => {
+  if (radio >= 0) { $('fill').style.width = '100%'; $('time').textContent = 'Live'; return; }
+  const d = audio.duration || 0;
+  $('fill').style.width = (d ? audio.currentTime / d * 100 : 0) + '%';
+  $('time').textContent = `${mmss(audio.currentTime)} / ${mmss(d)}`;
+};
+audio.onended = () => radio < 0 ? next(true) : say('The station closed the stream.');
+audio.onerror = () => { if (audio.getAttribute('src')) say('Cannot play this. Check the server window.'); };
+$('seek').onclick = e => {
+  const r = $('seek').getBoundingClientRect();
+  if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
+};
+$('play').onclick = () => radio >= 0 ? (audio.paused ? tune(radio) : audio.pause()) : cur < 0 ? play(0) : audio.paused ? audio.play() : audio.pause();
+$('prev').onclick = () => radio >= 0 ? tune(radio - 1) : play(audio.currentTime > 3 ? cur : Math.max(0, cur - 1));
+$('next').onclick = () => next(false);
+$('shuffle').onclick = () => $('shuffle').classList.toggle('sel', shuffle = !shuffle);
+$('repeat').onclick = () => $('repeat').classList.toggle('sel', repeat = !repeat);
+$('find').onclick = () => { if ($('q').value.trim()) { say('Looking for a cover…'); art($('q').value.trim()); } };
+$('reload').onclick = load;
+// rádio
+let radio = -1, stations = [];
+try { stations = JSON.parse(localStorage.stations) || []; } catch (e) {}
+function tune(i) {
+  if (!stations.length) return;
+  radio = (i + stations.length) % stations.length; cur = -1; wanted = null; lines = [];
+  $('words').textContent = ''; $('sync').hidden = true;
+  [...$('list').children].forEach(b => b.classList.remove('sel'));
+  audio.defaultPlaybackRate = audio.playbackRate = 1;
+  $('now').textContent = stations[radio].name;
+  audio.src = `/radio?q=${quality}&url=` + encodeURIComponent(stations[radio].url);
+  say('Connecting to ' + stations[radio].name + '…');
+  audio.play().catch(() => say('Could not start the station. Check the link.'));
+  drawStations();
+}
+function drawStations() {
+  try { localStorage.stations = JSON.stringify(stations); } catch (e) {}
+  $('stations').replaceChildren(...stations.flatMap((s, i) => {
+    const b = document.createElement('button'), x = document.createElement('button');
+    b.textContent = s.name; b.classList.toggle('sel', i === radio); b.onclick = () => tune(i);
+    x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + s.name);
+    x.onclick = () => {
+      if (i === radio) { audio.pause(); audio.removeAttribute('src'); audio.load(); radio = -1; }
+      else if (i < radio) radio--;
+      stations.splice(i, 1); drawStations();
+    };
+    return [b, x];
+  }));
+}
+$('radd').onclick = () => {
+  const url = $('rurl').value.trim();
+  if (!/^https?:\/\//i.test(url)) return say('The link must start with http:// or https://');
+  stations.push({ name: $('rname').value.trim() || new URL(url).hostname, url });
+  $('rname').value = $('rurl').value = '';
+  tune(stations.length - 1);
+};
+// kvalita streamu
+let quality = 'high';
+try { quality = localStorage.quality || quality; } catch (e) {}
+$('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lowest']].map(([key, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label; b.classList.toggle('sel', key === quality);
+  b.onclick = () => {
+    quality = key;
+    try { localStorage.quality = key; } catch (e) {}
+    $('quality').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
+    if (radio >= 0) return tune(radio);
+    if (cur < 0) return;
+    // stejná skladba v nové kvalitě od stejného místa
+    const at = audio.currentTime, paused = audio.paused;
+    say('Switching quality…');
+    audio.src = `/track/${disc.id}/${disc.tracks[cur].n}?q=${quality}`;
+    audio.addEventListener('loadedmetadata', () => { audio.currentTime = at; if (!paused) audio.play(); else say(''); }, { once: true });
+  };
+  return b;
+}));
+
+// záložky
+function showTab(id) {
+  document.querySelectorAll('main > section').forEach(x => x.hidden = x.id !== id);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('sel', b.dataset.tab === id));
+}
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// průběh čtení z CD
+setInterval(async () => {
+  if (radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
+  const text = await (await fetch('/progress')).text();
+  if (text && audio.readyState <= 2) say(text);
+}, 2000);
+
+// celá obrazovka (když ji prohlížeč neumí, aspoň schová ostatní prvky)
+function setFull(on) {
+  document.body.classList.toggle('full', on);
+  $('exit').hidden = !on;
+  try {
+    const p = on ? document.documentElement.requestFullscreen?.() : document.fullscreenElement && document.exitFullscreen();
+    p?.catch?.(() => {});
+  } catch (e) {}
+  (on ? $('play') : $('full')).focus();
+}
+$('full').onclick = () => setFull(true);
+$('exit').onclick = () => setFull(false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setFull(false); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('full')) setFull(false); });
+
+// přizpůsobení
+function option(box, key, cls, choices) {
+  let on = false;
+  try { on = localStorage[key] === '1'; } catch (e) {}
+  const buttons = choices.map((label, i) => {
+    const b = document.createElement('button'); b.textContent = label;
+    b.onclick = () => set(i === 1);
+    return b;
+  });
+  function set(value) {
+    document.body.classList.toggle(cls, value);
+    buttons.forEach((b, i) => b.classList.toggle('sel', (i === 1) === value));
+    try { localStorage[key] = value ? '1' : '0'; } catch (e) {}
+  }
+  $(box).append(...buttons); set(on);
+}
+option('artStyle', 'square', 'square', ['Spinning CD', 'Album cover']);
+option('lyricStyle', 'textbox', 'textbox', ['Animated synced', 'Plain text box']);
+
+drawStations();
+load();
+</script>
+</html>

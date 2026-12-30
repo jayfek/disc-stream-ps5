@@ -1,0 +1,266 @@
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
+const crypto = require('crypto');
+const run = require('util').promisify(require('child_process').execFile);
+
+const DRIVE = process.argv[2] || 'D:';
+const PORT = 8080;
+const MP3 = process.env.FORMAT === 'mp3'; // vyžaduje ffmpeg
+const CACHE = path.join(os.tmpdir(), 'cdplayer');
+const UA = { 'User-Agent': 'HomeCdPlayer/1.0 (personal use)' };
+fs.mkdirSync(CACHE, { recursive: true });
+
+const ps = (...a) => run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+  path.join(__dirname, 'cd.ps1'), ...a.map(String)]);
+
+let disc = null;
+async function loadDisc() {
+  const toc = JSON.parse((await ps('toc', DRIVE)).stdout);
+  const leadout = toc.pop();
+  const audio = toc.filter(t => !t.data);
+  if (!audio.length) throw new Error('No audio tracks on this disc.');
+  // CD s datovou částí na konci: audio končí o 11400 sektorů dřív
+  const last = audio[audio.length - 1];
+  const next = toc[toc.indexOf(last) + 1];
+  const end = next ? next.lba - 11400 : leadout.lba;
+  const tracks = audio.map((t, i) => ({
+    n: t.n, lba: t.lba, sectors: (audio[i + 1] ? audio[i + 1].lba : end) - t.lba }));
+
+  const hex = (v, w) => v.toString(16).toUpperCase().padStart(w, '0');
+  const offs = Array(100).fill(0);
+  offs[0] = end + 150;
+  tracks.forEach(t => offs[t.n] = t.lba + 150);
+  const id = crypto.createHash('sha1')
+    .update(hex(tracks[0].n, 2) + hex(last.n, 2) + offs.map(o => hex(o, 8)).join(''))
+    .digest('base64').replace(/\+/g, '.').replace(/\//g, '_').replace(/=/g, '-');
+
+  if (disc && disc.id === id && disc.found) return disc;
+  const d = { id, tracks, album: 'Unknown album', artist: '', releases: [], found: false };
+  try {
+    const q = [tracks[0].n, last.n, offs[0], ...tracks.map(t => t.lba + 150)].join('+');
+    const res = await fetch(`https://musicbrainz.org/ws/2/discid/${id}?toc=${q}&fmt=json&inc=recordings+artist-credits+release-groups`,
+      { headers: UA, signal: AbortSignal.timeout(10000) });
+    const list = (await res.json()).releases || [];
+    const rel = list.find(r => r['cover-art-archive']?.front) || list[0];
+    if (rel) {
+      const media = rel.media.find(m => m.discs?.some(x => x.id === id))
+        || rel.media.find(m => m['track-count'] === tracks.length) || rel.media[0];
+      d.found = true;
+      d.releases = [rel, ...list.filter(r => r !== rel)].slice(0, 5)
+        .map(r => ({ id: r.id, group: r['release-group']?.id }));
+      d.album = rel.title;
+      d.artist = (rel['artist-credit'] || []).map(a => a.name + (a.joinphrase || '')).join('');
+      tracks.forEach((t, i) => t.title = media.tracks?.[i]?.title);
+    }
+  } catch (e) { console.log('MusicBrainz nedostupný:', e.message); }
+  return disc = d;
+}
+
+async function image(url) {
+  try {
+    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000) });
+    if (r.ok) return Buffer.from(await r.arrayBuffer());
+    console.log('Obal', r.status, url);
+  } catch (e) { console.log('Obal', e.cause?.code || e.message, url); }
+}
+async function itunes(term) {
+  try {
+    const r = await fetch('https://itunes.apple.com/search?entity=album&limit=1&term=' + encodeURIComponent(term),
+      { signal: AbortSignal.timeout(10000) });
+    const url = (await r.json()).results?.[0]?.artworkUrl100;
+    return url && image(url.replace('100x100', '600x600'));
+  } catch (e) { console.log('iTunes:', e.message); }
+}
+// vlastní cover.jpg > uložený obal > Cover Art Archive > iTunes; q = ruční hledání
+async function cover(d, q) {
+  const own = path.join(__dirname, 'cover.jpg'), file = path.join(CACHE, d.id + '.cover');
+  if (!q && fs.existsSync(own)) return fs.readFileSync(own);
+  if (!q && fs.existsSync(file)) return fs.readFileSync(file);
+  let img = q && await itunes(q);
+  if (!q) {
+    for (const r of d.releases) {
+      img = await image(`https://coverartarchive.org/release/${r.id}/front-500`)
+        || (r.group && await image(`https://coverartarchive.org/release-group/${r.group}/front-500`));
+      if (img) break;
+    }
+    if (!img && d.found) img = await itunes(`${d.artist} ${d.album}`);
+  }
+  if (img) fs.writeFileSync(file, img);
+  return img;
+}
+
+async function lyrics(d, t) {
+  if (!d.found || !t.title) return [];
+  const get = async url => {
+    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('lrc.red ' + r.status);
+    return r;
+  };
+  const q = encodeURIComponent(`${d.artist} ${t.title}`);
+  const { hits } = await (await get('https://lrc.red/search.json?q=' + q)).json();
+  // stejný název a délka do 7 s, ať nedostaneme jinou verzi
+  const norm = x => x.toLowerCase().replace(/\(.*?\)|[^\p{L}\p{N}]/gu, '');
+  const len = t.sectors / 75;
+  const hit = hits.filter(h => norm(h.title) === norm(t.title) && Math.abs(h.duration - len) < 7)
+    .sort((a, b) => Math.abs(a.duration - len) - Math.abs(b.duration - len))[0];
+  if (!hit) return [];
+  const xml = await (await get(`https://lrc.red/s/${encodeURIComponent(hit.isrc)}.ttml`)).text();
+  const secs = v => v.replace(/s$/, '').split(':').reduce((a, x) => a * 60 + Number(x), 0);
+  const ent = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  return [...xml.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)].map(([, attr, body]) => {
+    const begin = /\bbegin="([^"]+)"/.exec(attr)?.[1];
+    const text = body.replace(/<span[^>]*x-(translation|roman)[^>]*>[\s\S]*?<\/span>/g, '')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&(amp|lt|gt|quot|apos);/g, (m, e) => ent[e])
+      .replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(n))
+      .replace(/\s+/g, ' ').trim();
+    return { time: begin ? secs(begin) : null, text };
+  }).filter(l => l.text);
+}
+
+// nahrání stopy do PS5 přes FTP (na PS5 musí běžet FTP server)
+const FTP_PORT = process.env.FTP_PORT || 2121;
+const PS5_DIR = process.env.PS5_DIR || '/data/music';
+async function upload(d, t, ip) {
+  const clean = x => x.replace(/[<>:"\/\\|?*\x00-\x1f]/g, '_').slice(0, 80).trim();
+  const file = await rip(d, t);
+  const name = `${String(t.n).padStart(2, '0')} ${clean(t.title || 'Track')}${path.extname(file)}`;
+  const dir = [...PS5_DIR.split('/').filter(Boolean), clean(`${d.artist} - ${d.album}`), name];
+  const url = `ftp://${ip}:${FTP_PORT}/${dir.map(encodeURIComponent).join('/')}`;
+  await run('curl', ['-sS', '--connect-timeout', '8', '--ftp-create-dirs', '-T', file, url]);
+}
+
+// internetové rádio jde přes PC, aby na něm fungoval ekvalizér
+async function radio(req, res, link, kbps, depth = 0) {
+  const fail = m => res.writeHead(502, { 'Content-Type': 'text/plain' }).end(m);
+  if (!/^https?:\/\//i.test(link || '')) return fail('Use an http:// or https:// link.');
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 10000);
+  res.on('close', () => ctrl.abort());
+  const r = await fetch(link, { headers: UA, signal: ctrl.signal });
+  clearTimeout(timer);
+  const type = r.headers.get('content-type') || '';
+  if (!r.ok) return fail('Station answered ' + r.status);
+  if (/mpegurl|scpls/i.test(type) || /\.(m3u8?|pls)$/i.test(new URL(r.url).pathname)) {
+    const text = await r.text();
+    const next = !text.includes('#EXT-X') && /https?:\/\/\S+/.exec(text)?.[0];
+    return next && depth < 2 ? radio(req, res, next, kbps, depth + 1) : fail('This playlist type is not supported.');
+  }
+  if (!/^(audio\/|application\/ogg)/i.test(type)) { ctrl.abort(); return fail('That link is not an audio stream.'); }
+  const { pipeline, Readable } = require('stream'), source = Readable.fromWeb(r.body);
+  res.writeHead(200, { 'Content-Type': kbps ? 'audio/mpeg' : type, 'Cache-Control': 'no-store' });
+  if (!kbps) return pipeline(source, res, () => {});
+  const ff = require('child_process').spawn('ffmpeg',
+    ['-loglevel', 'error', '-i', 'pipe:0', '-vn', '-b:a', kbps + 'k', '-f', 'mp3', 'pipe:1']);
+  ff.on('error', () => { console.log('ffmpeg is missing'); res.destroy(); });
+  res.on('close', () => ff.kill());
+  pipeline(source, ff.stdin, () => {});
+  pipeline(ff.stdout, res, () => {});
+}
+
+// jen jedno čtení z mechaniky najednou
+let progress = '';
+let queue = Promise.resolve();
+const jobs = new Map();
+function rip(d, t) {
+  const base = path.join(CACHE, `${d.id}-${t.n}`), file = base + (MP3 ? '.mp3' : '.wav');
+  if (fs.existsSync(file)) return Promise.resolve(file);
+  if (!jobs.has(file)) {
+    const job = queue.then(async () => {
+      console.log('Čtu stopu', t.n);
+      const part = base + '.part.wav', total = t.sectors * 2352 + 44, started = Date.now();
+      fs.rmSync(part, { force: true });
+      const timer = setInterval(() => {
+        const size = fs.existsSync(part) ? fs.statSync(part).size : 0;
+        progress = `Reading track ${t.n}: ${Math.floor(size / total * 100)} %`;
+        console.log(progress);
+      }, 3000);
+      try { await ps('rip', DRIVE, t.lba, t.sectors, part); }
+      finally { clearInterval(timer); progress = ''; }
+      console.log(`Track ${t.n} ready in ${Math.round((Date.now() - started) / 1000)} s`);
+      if (MP3) {
+        await run('ffmpeg', ['-y', '-i', base + '.part.wav', '-b:a', '256k', base + '.part.mp3']);
+        fs.unlinkSync(base + '.part.wav');
+      }
+      fs.renameSync(base + (MP3 ? '.part.mp3' : '.part.wav'), file);
+      return file;
+    }).finally(() => jobs.delete(file));
+    queue = job.catch(() => {});
+    jobs.set(file, job);
+  }
+  return jobs.get(file);
+}
+
+const KBPS = { medium: 192, low: 96 }; // high = bez úprav
+async function encode(file, kbps) {
+  const out = `${file}.${kbps}.mp3`;
+  if (fs.existsSync(out)) return out;
+  if (!jobs.has(out)) jobs.set(out, run('ffmpeg', ['-y', '-i', file, '-b:a', kbps + 'k', out + '.part.mp3'])
+    .then(() => { fs.renameSync(out + '.part.mp3', out); return out; })
+    .finally(() => jobs.delete(out)));
+  return jobs.get(out);
+}
+
+function sendFile(req, res, file) {
+  const size = fs.statSync(file).size;
+  const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+  let a = 0, b = size - 1;
+  if (m) {
+    if (m[1]) { a = +m[1]; if (m[2]) b = Math.min(+m[2], b); }
+    else a = Math.max(0, size - +m[2]);
+  }
+  if (a > b) return res.writeHead(416).end();
+  res.writeHead(m ? 206 : 200, {
+    'Content-Type': file.endsWith('.mp3') ? 'audio/mpeg' : 'audio/wav', 'Accept-Ranges': 'bytes',
+    'Content-Length': b - a + 1, ...(m && { 'Content-Range': `bytes ${a}-${b}/${size}` }) });
+  fs.createReadStream(file, { start: a, end: b }).pipe(res);
+}
+
+http.createServer(async (req, res) => {
+  try {
+    const url = req.url.split('?')[0];
+    const track = /^\/track\/([\w.-]+)\/(\d+)$/.exec(url);
+    if (url === '/') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+    } else if (url === '/api/disc') {
+      const d = await loadDisc();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(d));
+    } else if (url === '/cover' && disc) {
+      const img = await cover(disc, new URL(req.url, 'http://x').searchParams.get('q'));
+      if (!img) return res.writeHead(404).end();
+      res.writeHead(200, { 'Content-Type': img[0] === 0x89 ? 'image/png' : 'image/jpeg', 'Cache-Control': 'no-store' });
+      res.end(img);
+    } else if (url === '/lyrics' && disc) {
+      const t = disc.tracks.find(t => t.n === +new URL(req.url, 'http://x').searchParams.get('n'));
+      if (!t) return res.writeHead(404).end();
+      const lines = await lyrics(disc, t);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(lines));
+    } else if (url === '/download' && req.method === 'POST' && disc) {
+      const t = disc.tracks.find(t => t.n === +new URL(req.url, 'http://x').searchParams.get('n'));
+      if (!t) return res.writeHead(404).end();
+      await upload(disc, t, process.env.PS5_IP || req.socket.remoteAddress.replace('::ffff:', ''));
+      res.writeHead(204).end();
+    } else if (url === '/radio') {
+      await radio(req, res, new URL(req.url, 'http://x').searchParams.get('url'),
+        KBPS[new URL(req.url, 'http://x').searchParams.get('q')]);
+    } else if (url === '/progress') {
+      res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(progress);
+    } else if (track && disc?.id === track[1]) {
+      const i = disc.tracks.findIndex(t => t.n === +track[2]);
+      if (i < 0) return res.writeHead(404).end();
+      const d = disc, kbps = KBPS[new URL(req.url, 'http://x').searchParams.get('q')];
+      let file = await rip(d, d.tracks[i]);
+      if (kbps) file = await encode(file, kbps);
+      sendFile(req, res, file);
+      if (d.tracks[i + 1]) rip(d, d.tracks[i + 1]).catch(() => {}); // přednačtení
+    } else res.writeHead(404).end();
+  } catch (e) {
+    console.error(e.message);
+    if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end((e.stderr || e.message).split('\n')[0]);
+  }
+}).listen(PORT, '0.0.0.0', () => {
+  Object.values(os.networkInterfaces()).flat()
+    .filter(i => i.family === 'IPv4' && !i.internal)
+    .forEach(i => console.log(`Otevři na PS5: http://${i.address}:${PORT}`));
+});
