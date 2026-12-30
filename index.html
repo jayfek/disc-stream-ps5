@@ -3,7 +3,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CD Player</title>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;700&display=swap" rel="stylesheet">
 <style>
 :root { --a:#ff5fa2; --b:#46e0d0; --ink:#f6f2ff; }
 * { box-sizing:border-box; }
@@ -26,13 +25,7 @@ button.sel { background:var(--a); color:#171032; }
 .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:12px 0; }
 #seek { height:18px; background:#ffffff1f; border-radius:9px; cursor:pointer; overflow:hidden; }
 #fill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
-.track-row { display:flex; align-items:stretch; gap:8px; width:100%; margin-bottom:6px; animation:in .4s backwards; }
-.track-play { display:flex; flex:1; min-width:0; justify-content:space-between; align-items:center; gap:12px; text-align:left; border-radius:12px; }
-.track-play span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.track-download { display:grid; place-items:center; flex:0 0 48px; padding:8px; border-radius:12px; }
-.track-download svg { width:22px; height:22px; }
-.track-download:disabled { opacity:.45; cursor:wait; transform:none; box-shadow:none; }
-.track-row.done .track-download { color:var(--b); }
+#list button { display:flex; justify-content:space-between; gap:12px; width:100%; margin-bottom:6px; text-align:left; border-radius:12px; animation:in .4s backwards; }
 @keyframes in { from { opacity:0; transform:translateX(30px); } }
 #eq { display:flex; gap:4px; margin:12px 0 30px; }
 .band { flex:1; text-align:center; font-size:.65rem; }
@@ -40,10 +33,6 @@ button.sel { background:var(--a); color:#171032; }
 .meter { height:110px; margin:6px auto; width:10px; border-radius:5px; background:#ffffff1f; display:flex; align-items:flex-end; }
 .meter i { width:100%; border-radius:5px; background:var(--b); transition:height .25s; }
 #msg { min-height:1.4em; text-align:center; }
-#toast { position:fixed; left:50%; bottom:24px; z-index:20; transform:translate(-50%,18px); opacity:0; pointer-events:none; padding:13px 20px; border:1px solid #ffffff30; border-radius:14px; background:#171032ee; color:var(--ink); box-shadow:0 10px 35px #0008; text-align:center; font-size:.82rem; transition:opacity .2s,transform .2s; max-width:min(90vw,520px); }
-#toast.show { opacity:1; transform:translate(-50%,0); }
-#toast.success { border-color:var(--b); }
-#toast.error { border-color:#ff6b79; }
 @media (prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important; } }
 #words { max-height:40vh; overflow-y:auto; text-align:center; position:relative; margin:12px 0; scroll-behavior:smooth; }
 #words p { margin:10px 0; opacity:.45; transition:opacity .3s,transform .3s; }
@@ -71,8 +60,8 @@ main { display:block; max-width:1100px; margin:auto; }
 #player > div:first-child { width:min(100%,56vh,520px); }
 #lyrics { flex:1 1 300px; }
 #lyrics:has(#words:empty) { display:none; }
-#now { text-align:center; min-height:1.4em; margin:10px 0 2px; }
-#nowArtist { text-align:center; min-height:1.2em; margin:0 0 14px; color:#ffffffa8; font:400 .78rem/1.4 "Trebuchet MS",sans-serif; letter-spacing:.04em; }
+#now { text-align:center; min-height:1.4em; margin:0 0 3px; }
+#nowArtist { text-align:center; min-height:1.25em; margin:0 0 16px; color:#ffffffa8; font:400 clamp(.78rem,1.5vw,.98rem)/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; letter-spacing:.01em; }
 summary { cursor:pointer; padding:14px; margin:10px 0; background:#ffffff12; border-radius:14px; }
 #bg { inset:0; overflow:hidden; opacity:1; animation:none; background:#171032; --c1:#ff5fa2; --c2:#46e0d0; --c3:#7b4dff; --c4:#ff9d4d; }
 #bg i { position:absolute; width:90vmax; height:90vmax; border-radius:50%; opacity:.75; will-change:transform; background:radial-gradient(closest-side,var(--c1),transparent); left:-30vmax; top:-30vmax; animation:flow1 17s ease-in-out infinite alternate; }
@@ -84,18 +73,17 @@ summary { cursor:pointer; padding:14px; margin:10px 0; background:#ffffff12; bor
 @keyframes flow2 { 50% { transform:translate(-30vw,40vh) scale(.8); } to { transform:translate(-55vw,10vh) scale(1.3); } }
 @keyframes flow3 { 50% { transform:translate(25vw,-45vh) scale(1.3); } to { transform:translate(60vw,-15vh); } }
 @keyframes flow4 { 50% { transform:translate(-50vw,-20vh) scale(1.2); } to { transform:translate(-20vw,-55vh) scale(.85); } }
+/* Background movement presets */
+body.bg-orbit #bg i { animation-name:orbit; animation-duration:24s; }
+body.bg-wave #bg i { animation-name:wave; animation-duration:18s; }
+body.bg-diagonal #bg i { animation-name:diagonal; animation-duration:15s; }
+body.bg-pulse #bg i { animation-name:pulse; animation-duration:8s; }
+body.bg-still #bg i { animation:none; transform:none; }
+@keyframes orbit { 0% { transform:translate(0,0) scale(.85); } 25% { transform:translate(35vw,15vh) scale(1.15); } 50% { transform:translate(10vw,45vh) scale(.95); } 75% { transform:translate(-30vw,20vh) scale(1.2); } 100% { transform:translate(0,0) scale(.85); } }
+@keyframes wave { 0%,100% { transform:translate(-12vw,-8vh) scale(.9); } 50% { transform:translate(22vw,14vh) scale(1.2); } }
+@keyframes diagonal { 0% { transform:translate(-25vw,-20vh) scale(.85); } 100% { transform:translate(30vw,25vh) scale(1.2); } }
+@keyframes pulse { 0%,100% { transform:scale(.75); opacity:.45; } 50% { transform:scale(1.25); opacity:.9; } }
 #tracks { flex-basis:100%; }
-#localMini { display:grid; grid-template-columns:64px minmax(0,1fr); gap:14px; align-items:center; padding:16px; margin:16px 0 22px; border:1px solid #ffffff24; border-radius:18px; background:#ffffff0b; }
-#localMiniArt { width:64px; height:64px; border-radius:12px; display:grid; place-items:center; background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; font-size:1.5rem; }
-#localMiniTitle { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:0; font-size:.9rem; }
-#localMiniSource { opacity:.6; font-size:.68rem; margin-top:3px; }
-#localMiniSeek { height:7px; margin:10px 0 5px; background:#ffffff24; border-radius:8px; overflow:hidden; cursor:pointer; }
-#localMiniFill { height:100%; width:0; background:linear-gradient(90deg,var(--a),var(--b)); }
-#localMiniControls { display:flex; gap:8px; align-items:center; justify-content:flex-end; }
-#localMiniControls button { padding:8px; border-radius:50%; }
-#localMiniPlay { background:linear-gradient(135deg,var(--a),var(--b)); color:#171032; }
-#localMiniTime { font-size:.65rem; opacity:.65; white-space:nowrap; }
-#localMini.empty { opacity:.55; }
 #exit { position:fixed; top:16px; right:16px; z-index:2; opacity:.5; }
 #exit:hover,#exit:focus { opacity:1; }
 .full #tabs,.full #tracks,.full #now,.full #time,.full #full,.full #sync { display:none!important; }
@@ -112,25 +100,193 @@ details[open] > div { animation:tabIn .35s; }
 .textbox #words { background:#fff; border-radius:16px; padding:8px 20px; -webkit-mask-image:none; mask-image:none; }
 body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-serif; color:#111; background:none; opacity:1; filter:none; transform:none; cursor:auto; }
 .textbox #sync { display:none; }
+/* Blurry Wave: large, white Apple Music-style synced lyrics */
+body.blurry-wave #words { max-height:58vh; padding:3vh 0; -webkit-mask-image:linear-gradient(transparent,#000 13%,#000 87%,transparent); mask-image:linear-gradient(transparent,#000 13%,#000 87%,transparent); }
+body.blurry-wave #words p { margin:22px 7%; color:#fff; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; font-size:clamp(1.45rem,3.2vw,2.25rem); line-height:1.16; font-weight:650; letter-spacing:-.035em; opacity:.13; filter:blur(5px); transform:translateY(0) scale(.97); transform-origin:left center; transition:opacity .45s ease,filter .55s ease,transform .65s cubic-bezier(.2,.8,.2,1); }
+body.blurry-wave #words p.past { opacity:.28; filter:blur(2.5px); transform:translateY(-2px) scale(.99); }
+body.blurry-wave #words p.near { opacity:.42; filter:blur(3.2px); transform:translateY(2px) scale(1); }
+body.blurry-wave #words p.now { color:#fff; opacity:1; filter:blur(0); transform:translateY(-3px) scale(1.035); font-weight:750; background:none; -webkit-background-clip:border-box; background-clip:border-box; text-shadow:0 2px 24px #ffffff38; animation:blurryWave 3.2s ease-in-out infinite alternate; }
+@keyframes blurryWave { from { translate:0 1px; } to { translate:0 -3px; } }
+body.blurry-wave #words p { cursor:pointer; }
+@media (prefers-reduced-motion:reduce) { body.blurry-wave #words p.now { animation:none; } }
+
+/* UI REMASTER v1 — unified typography and calmer motion */
+:root {
+  --font-ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --surface: rgba(255,255,255,.075);
+  --surface-strong: rgba(255,255,255,.115);
+  --line: rgba(255,255,255,.10);
+  --ease-ui: cubic-bezier(.22,.75,.22,1);
+}
+html, body, button, input, select, textarea, summary {
+  font-family: var(--font-ui) !important;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+body {
+  font-size: 16px;
+  line-height: 1.5;
+  letter-spacing: -.012em;
+  padding: clamp(16px, 3vw, 42px);
+  background: #11101e;
+}
+#bg { background: #11101e; }
+#bg i {
+  opacity: .58;
+  filter: blur(26px);
+  animation-timing-function: var(--ease-ui) !important;
+  animation-duration: 34s !important;
+}
+#bg i:nth-child(2) { animation-duration: 42s !important; }
+#bg i:nth-child(3) { animation-duration: 38s !important; }
+#bg i:nth-child(4) { animation-duration: 46s !important; }
+#bg::after { background: linear-gradient(135deg,rgba(10,9,24,.48),rgba(12,12,25,.68)); }
+#tabs {
+  gap: 7px;
+  margin: 0 auto clamp(24px,4vh,44px);
+  padding: 6px;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(20,18,35,.48);
+  backdrop-filter: blur(22px);
+}
+#tabs button {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 17px;
+  background: transparent;
+  font-size: .92rem;
+  font-weight: 600;
+  color: rgba(255,255,255,.76);
+  box-shadow: none;
+  transform: none;
+}
+#tabs button.sel {
+  color: #141322;
+  background: linear-gradient(120deg,var(--a),var(--b));
+}
+button, input, summary {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  transition: background .22s var(--ease-ui), border-color .22s var(--ease-ui),
+              box-shadow .22s var(--ease-ui), transform .22s var(--ease-ui), color .22s var(--ease-ui);
+}
+button { font-weight: 600; }
+button:hover, button:focus-visible {
+  border-color: color-mix(in srgb,var(--b) 55%,transparent);
+  background: var(--surface-strong);
+  box-shadow: 0 8px 26px rgba(0,0,0,.14);
+  transform: translateY(-1px);
+}
+button:active { transform: scale(.975); }
+button.sel { background: linear-gradient(120deg,var(--a),var(--b)); }
+#player { gap: clamp(26px,5vw,68px); }
+#player > div:first-child { width: min(100%, min(56vh,500px)); }
+#stage { filter: drop-shadow(0 24px 48px rgba(0,0,0,.24)); }
+#disc { box-shadow: 0 18px 70px color-mix(in srgb,var(--a) 22%,transparent); }
+#now {
+  font-size: clamp(1.35rem,2.4vw,2rem);
+  line-height: 1.18;
+  letter-spacing: -.045em;
+  font-weight: 750;
+}
+#nowArtist { font-family: var(--font-ui) !important; font-size: .9rem; letter-spacing: .005em; }
+#seek { height: 7px; border-radius: 99px; background: rgba(255,255,255,.14); }
+#fill { border-radius: inherit; transition: width .18s linear; }
+#play {
+  width: 82px; height: 82px; padding: 20px;
+  background: linear-gradient(135deg,var(--a),var(--b));
+  box-shadow: 0 12px 38px color-mix(in srgb,var(--b) 24%,transparent);
+}
+#prev, #next { width: 58px; height: 58px; display:grid; place-items:center; padding: 14px; }
+#play svg { width: 30px; height: 30px; }
+#tracks, #library, #radio, #sound, #custom, #more {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: clamp(16px,2.5vw,28px);
+  background: rgba(18,17,32,.34);
+  backdrop-filter: blur(18px);
+}
+#tracks { margin-top: clamp(20px,3vw,36px); }
+#list button { border-radius: 14px; background: rgba(255,255,255,.045); animation: rowEnter .42s var(--ease-ui) both; }
+#list button:hover { background: rgba(255,255,255,.10); }
+@keyframes rowEnter { from { opacity:0; transform:translateY(7px); } to { opacity:1; transform:translateY(0); } }
+main > section:not([hidden]) { animation: sectionEnter .38s var(--ease-ui) both; }
+@keyframes sectionEnter { from { opacity:0; transform:translateY(9px); } to { opacity:1; transform:translateY(0); } }
+summary { font-weight: 650; }
+#msg { color: rgba(255,255,255,.75); }
+#words p { transition: opacity .32s var(--ease-ui), filter .38s var(--ease-ui), transform .38s var(--ease-ui), color .3s ease; }
+body.blurry-wave #words p { font-family: var(--font-ui) !important; transition: opacity .38s var(--ease-ui),filter .42s var(--ease-ui),transform .42s var(--ease-ui); }
+body.blurry-wave #words p.now { animation: none; }
+@media (max-width:800px) {
+  #tabs { width:100%; justify-content:flex-start; overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none; }
+  #tabs::-webkit-scrollbar { display:none; }
+  #tabs button { flex:0 0 auto; }
+  #tracks, #library, #radio, #sound, #custom, #more { border-radius:20px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #bg i { animation:none !important; }
+  *, *::before, *::after { scroll-behavior:auto !important; transition:none !important; animation:none !important; }
+}
+
+
+/* PERFORMANCE REPAIR: keep the remaster look without costly compositing */
+#bg {
+  background:
+    radial-gradient(ellipse 52% 48% at 16% 18%, color-mix(in srgb,var(--a) 25%,transparent), transparent 72%),
+    radial-gradient(ellipse 48% 52% at 84% 78%, color-mix(in srgb,var(--b) 22%,transparent), transparent 74%),
+    #11101e !important;
+}
+#bg i { display:none !important; animation:none !important; filter:none !important; will-change:auto !important; }
+#bg::after { display:none !important; }
+#tabs, #tracks, #library, #radio, #sound, #custom, #more { backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
+#disc { box-shadow:0 12px 32px rgba(0,0,0,.22) !important; }
+button, input, summary { transition:background-color .12s ease,border-color .12s ease,color .12s ease !important; }
+button:hover,button:focus-visible { transform:none !important; box-shadow:none !important; }
+#list button, main > section:not([hidden]), details[open] > div { animation:none !important; }
+#words p, body.blurry-wave #words p { transition:opacity .16s ease,filter .16s ease,transform .16s ease !important; }
+#fill { transition:none !important; }
+@media (prefers-reduced-motion:no-preference) { .on #disc { animation:spin 18s linear infinite !important; } }
+
+
+/* Targeted fixes: album-cover mode stays still; restore animated gradient layers. */
+body.square #disc, body.square.on #disc { animation: none !important; }
+body:not(.square).on #disc { animation: spin 18s linear infinite !important; }
+#bg { background: #171032 !important; overflow: hidden; }
+#bg i { display: block !important; position: absolute; width: 90vmax; height: 90vmax; border-radius: 50%; opacity: .58; filter: none !important; will-change: transform; animation: flow1 34s ease-in-out infinite alternate !important; }
+#bg i:nth-child(2) { animation-name: flow2 !important; animation-duration: 42s !important; }
+#bg i:nth-child(3) { animation-name: flow3 !important; animation-duration: 38s !important; }
+#bg i:nth-child(4) { animation-name: flow4 !important; animation-duration: 46s !important; }
+body.bg-orbit #bg i { animation-name: orbit !important; animation-duration: 30s !important; }
+body.bg-wave #bg i { animation-name: wave !important; animation-duration: 28s !important; }
+body.bg-diagonal #bg i { animation-name: diagonal !important; animation-duration: 26s !important; }
+body.bg-pulse #bg i { animation-name: pulse !important; animation-duration: 12s !important; }
+body.bg-still #bg i { animation: none !important; transform: none !important; }
+#bg::after { display: block !important; background: linear-gradient(135deg,rgba(10,9,24,.48),rgba(12,12,25,.68)); }
+@media (prefers-reduced-motion: reduce) { #bg i { animation: none !important; } }
+
 </style>
 <div id="bg"><i></i><i></i><i></i><i></i></div>
 <button id="exit" hidden>Exit fullscreen</button>
 <nav id="tabs">
-  <button data-tab="player" class="sel">From CD</button><button data-tab="library">Local + Burnt CDs </button><button data-tab="radio">Radio</button><button data-tab="sound">Sound</button><button data-tab="custom">Customize</button><button data-tab="more">More</button>
+  <button data-tab="player" class="sel">Player</button><button data-tab="library">Library</button><button data-tab="radio">Radio</button><button data-tab="sound">Sound</button><button data-tab="custom">Customize</button><button data-tab="more">More</button>
 </nav>
 <main>
 <section id="player">
   <div>
     <div id="stage"><canvas id="viz" width="600" height="600"></canvas><div id="disc"></div></div>
     <h2 id="now"></h2>
-    <div id="nowArtist"></div>
+    <div id="nowArtist" aria-live="polite"></div>
     <div id="seek"><div id="fill"></div></div>
     <div class="row"><span id="time">0:00 / 0:00</span></div>
     <div class="row"><button id="prev" aria-label="Previous"><svg class="fill" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button id="play" aria-label="Play or pause"><svg class="fill i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="fill i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg></button><button id="next" aria-label="Next"><svg class="fill" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
   </div>
   <div id="lyrics">
     <div id="words"></div>
-    <div class="row" id="sync" hidden><button id="earlier">Lyrics earlier</button><button id="later">Lyrics later</button><span>Lyrics: lrc.red</span></div>
+    <div class="row" id="sync" hidden><span>Lyrics: lrc.red</span></div>
   </div>
   <div class="row" style="flex-basis:100%"><button id="full">Fullscreen (experimental)</button></div>
   <div id="tracks">
@@ -141,25 +297,9 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
 </section>
 
 <section id="library" hidden>
-  <div id="localMini" class="empty">
-    <div id="localMiniArt" aria-hidden="true">♫</div>
-    <div>
-      <h2 id="localMiniTitle">Nothing playing</h2>
-      <div id="localMiniSource">Choose a track from your Local library.</div>
-      <div id="localMiniSeek" role="slider" aria-label="Local track position" tabindex="0"><div id="localMiniFill"></div></div>
-      <div class="row" style="justify-content:space-between;margin:0">
-        <span id="localMiniTime">0:00 / 0:00</span>
-        <div id="localMiniControls">
-          <button id="localMiniPrev" aria-label="Previous local track"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-          <button id="localMiniPlay" aria-label="Play or pause local track"><svg id="localMiniPlayIcon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
-          <button id="localMiniNext" aria-label="Next local track"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </div>
   <div class="row">
     <button id="scanLibrary">Scan PC & USB</button>
-    <span id="libraryStatus" role="status">Scan Music, Downloads, USB drives and data discs.</span>
+    <span id="libraryStatus" role="status">Scan Music, Downloads and connected USB drives.</span>
   </div>
   <div id="librarySources" class="row"></div>
   <div id="libraryList"></div>
@@ -177,28 +317,20 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
 <section id="custom" hidden>
   <div class="row" id="artStyle"><span>Artwork</span></div>
   <div class="row" id="lyricStyle"><span>Lyrics</span></div>
+  <div class="row" id="bgMotion"><span>Background movement</span></div>
 </section>
 <section id="more" hidden>
-  <div class="row"><button id="save">Download track (legacy method)</button><button id="saveAll">Download album</button></div>
+  <div class="row"><button id="save">Download track</button><button id="saveAll">Download album</button></div>
   <p id="saved" role="status"></p>
   <div class="row"><input id="q" placeholder="Artist and album"><button id="find">Find cover</button></div>
   <div class="row"><button id="reload">Reload CD</button></div>
 </section>
 </main>
 <p id="msg" role="status"></p>
-<div id="toast" role="status" aria-live="polite"></div>
-<audio id="audio"></audio><audio id="localAudio"></audio>
+<audio id="audio"></audio>
 <script>
-const $ = id => document.getElementById(id), audio = $('audio'), localAudio = $('localAudio');
+const $ = id => document.getElementById(id), audio = $('audio');
 const say = t => $('msg').textContent = t;
-let toastTimer;
-function notify(message, type = '') {
-  const toast = $('toast');
-  toast.textContent = message;
-  toast.className = type ? `show ${type}` : 'show';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toast.className = ''; }, 3200);
-}
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let disc, cur = -1, shuffle = false, repeat = false;
 
@@ -239,31 +371,15 @@ async function load() {
     const r = await fetch('/api/disc');
     if (!r.ok) throw new Error(await r.text());
     disc = await r.json(); libraryMode = false; cur = radio = -1;
-    localAudio.pause();
     audio.removeAttribute('src'); audio.load();
     $('album').textContent = disc.album; $('artist').textContent = disc.artist;
     $('disc').style.backgroundImage = $('bg').style.backgroundImage = $('bg').style.filter = '';
     $('list').replaceChildren(...disc.tracks.map((t, i) => {
-      const row = document.createElement('div'); row.className = 'track-row';
-      const playButton = document.createElement('button'); playButton.className = 'track-play';
+      const b = document.createElement('button');
       const n = document.createElement('span'), d = document.createElement('span');
       n.textContent = `${t.n}. ${t.title || 'Track ' + t.n}`; d.textContent = mmss(t.sectors / 75);
-      playButton.append(n, d); playButton.onclick = () => { showTab('player'); play(i); };
-      const downloadButton = document.createElement('button');
-      downloadButton.className = 'track-download'; downloadButton.type = 'button';
-      downloadButton.title = `Download ${t.title || 'track ' + t.n} to PS5`;
-      downloadButton.setAttribute('aria-label', downloadButton.title);
-      downloadButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>';
-      downloadButton.onclick = async () => {
-        downloadButton.disabled = true;
-        $('saved').textContent = `Sending track ${t.n} to PS5…`;
-        try {
-          const ok = await save([t]);
-          if (ok) row.classList.add('done');
-        } finally { downloadButton.disabled = false; }
-      };
-      row.append(playButton, downloadButton); row.style.animationDelay = i * 40 + 'ms';
-      return row;
+      b.append(n, d); b.style.animationDelay = i * 40 + 'ms'; b.onclick = () => { showTab('player'); play(i); };
+      return b;
     }));
     say(''); art();
   } catch (e) { say(e.message + ' Insert a CD and try again.'); }
@@ -273,7 +389,7 @@ async function load() {
 // PC / USB music library
 let libraryMode = false, libraryTracks = [], libraryCurrent = -1;
 async function scanLocalLibrary() {
-  $('libraryStatus').textContent = 'Scanning Music, Downloads, USB drives and data discs…';
+  $('libraryStatus').textContent = 'Scanning Music, Downloads and USB drives…';
   $('libraryList').replaceChildren();
   try {
     const r = await fetch('/api/library');
@@ -282,8 +398,8 @@ async function scanLocalLibrary() {
     libraryTracks = data.files || [];
     const counts = {};
     libraryTracks.forEach(t => counts[t.source] = (counts[t.source] || 0) + 1);
-    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No music files found.';
-    $('libraryStatus').textContent = `${libraryTracks.length} music file(s) found.`;
+    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No MP3 files found.';
+    $('libraryStatus').textContent = `${libraryTracks.length} MP3 file(s) found.`;
     renderLibrary();
   } catch (e) {
     $('libraryStatus').textContent = 'Scan failed: ' + e.message;
@@ -305,49 +421,23 @@ function renderLibrary() {
 function playLibrary(i) {
   const t = libraryTracks[i];
   if (!t) return;
-  audio.pause();
   libraryMode = true; libraryCurrent = i; cur = -1; radio = -1;
-  localAudio.defaultPlaybackRate = fx.speed;
-  localAudio.src = `/library-track/${t.id}`;
-  $('localMini').classList.remove('empty');
-  $('localMiniTitle').textContent = t.name;
-  $('localMiniSource').textContent = `${t.source} · Local library`;
-  $('localMiniFill').style.width = '0%';
-  $('localMiniTime').textContent = '0:00 / 0:00';
-  say('');
-  localAudio.play().catch(() => notify('Could not play this local file.', 'error'));
+  wanted = null; lines = []; $('words').textContent = ''; $('sync').hidden = true;
+  $('album').textContent = t.source;
+  $('artist').textContent = 'Local MP3';
+  $('now').textContent = t.name;
+  $('nowArtist').textContent = t.artist || 'Local MP3';
+  $('disc').style.backgroundImage = '';
+  $('list').replaceChildren();
+  audio.defaultPlaybackRate = fx.speed;
+  audio.src = `/library-track/${t.id}`;
+  say('Playing local file…');
+  audio.play().catch(() => say('Could not play this MP3 file.'));
   renderLibrary();
 }
-function localStep(delta) {
-  if (!libraryTracks.length) return;
-  const nextIndex = libraryCurrent < 0 ? 0 : (libraryCurrent + delta + libraryTracks.length) % libraryTracks.length;
-  playLibrary(nextIndex);
-}
-$('localMiniPlay').onclick = () => {
-  if (!localAudio.getAttribute('src')) return localStep(1);
-  if (localAudio.paused) localAudio.play().catch(() => notify('Could not resume local playback.', 'error'));
-  else localAudio.pause();
-};
-$('localMiniPrev').onclick = () => localStep(localAudio.currentTime > 3 ? 0 : -1);
-$('localMiniNext').onclick = () => localStep(1);
-$('localMiniSeek').onclick = e => {
-  if (!localAudio.duration) return;
-  const r = $('localMiniSeek').getBoundingClientRect();
-  localAudio.currentTime = Math.max(0, Math.min(1, (e.clientX-r.left)/r.width)) * localAudio.duration;
-};
-localAudio.onplaying = () => { $('localMiniPlayIcon').innerHTML = '<path d="M7 5h4v14H7zM14 5h4v14h-4z"/>'; };
-localAudio.onpause = () => { $('localMiniPlayIcon').innerHTML = '<path d="M8 5v14l11-7z"/>'; };
-localAudio.ontimeupdate = () => {
-  const d = localAudio.duration || 0;
-  $('localMiniFill').style.width = (d ? localAudio.currentTime / d * 100 : 0) + '%';
-  $('localMiniTime').textContent = `${mmss(localAudio.currentTime)} / ${mmss(d)}`;
-};
-localAudio.onended = () => localStep(1);
-localAudio.onerror = () => { if (localAudio.getAttribute('src')) notify('Local file could not be played.', 'error'); };
 $('scanLibrary').onclick = scanLocalLibrary;
 
 function play(i) {
-  localAudio.pause();
   libraryMode = false;
   if (!disc || !disc.tracks[i]) return;
   cur = i; radio = -1;
@@ -361,7 +451,7 @@ function play(i) {
   audio.play().catch(() => say('Press Play.'));
 }
 function next(auto) {
-  
+  if (libraryMode) { if (libraryCurrent + 1 < libraryTracks.length) playLibrary(libraryCurrent + 1); else if (repeat || !auto) playLibrary(0); return; }
   if (radio >= 0) return tune(radio + 1);
   if (!disc) return;
   const n = disc.tracks.length;
@@ -394,7 +484,9 @@ function syncWords() {
   box.classList.toggle('plain', !lines.some(l => l.time !== null));
   if (i !== active) {
     active = i;
-    [...els].forEach((p, j) => p.className = j === i ? 'now' : Math.abs(j - i) === 1 ? 'near' : '');
+    [...els].forEach((p, j) => {
+      p.className = j === i ? 'now' : j < i ? 'past' : j === i + 1 ? 'near' : '';
+    });
   }
   if (i < 0 || !els[i]) return;
   // výplň řádku je odhad podle začátku dalšího řádku
@@ -412,23 +504,20 @@ $('words').onclick = e => {
   const i = [...$('words').children].indexOf(e.target);
   if (lines[i]?.time != null && !document.body.classList.contains('textbox')) { audio.currentTime = Math.max(0, lines[i].time + offset); audio.play(); }
 };
-$('earlier').onclick = () => { offset -= .5; syncWords(); };
-$('later').onclick = () => { offset += .5; syncWords(); };
 
 // stažení do PS5
 let saving = false;
 async function save(tracks) {
-  if (saving || !tracks.length) return false;
+  if (saving || !tracks.length) return;
   saving = true;
-  notify(tracks.length === 1 ? 'Download started' : `Album download started (${tracks.length} tracks)`);
   for (let i = 0; i < tracks.length; i++) {
     $('saved').textContent = `Saving to PS5: ${i + 1} of ${tracks.length}…`;
     try {
       const r = await fetch('/download?n=' + tracks[i].n, { method: 'POST' });
       if (!r.ok) throw new Error(await r.text() || r.status);
-    } catch (e) { saving = false; $('saved').textContent = 'Saving failed: ' + e.message; notify('Download failed: ' + e.message, 'error'); return false; }
+    } catch (e) { saving = false; $('saved').textContent = 'Saving failed: ' + e.message; return; }
   }
-  saving = false; $('saved').textContent = 'Saved to PS5.'; notify('Download succeeded!', 'success'); return true;
+  saving = false; $('saved').textContent = 'Saved to PS5.';
 }
 $('save').onclick = () => cur < 0 ? $('saved').textContent = 'Choose a track first.' : save([disc.tracks[cur]]);
 $('saveAll').onclick = () => disc && save(disc.tracks);
@@ -542,7 +631,6 @@ function applyFx() {
   echo.gain.value = fx.echo / 12;
   audio.preservesPitch = audio.webkitPreservesPitch = fx.speed === 1;
   audio.defaultPlaybackRate = audio.playbackRate = radio < 0 ? fx.speed : 1;
-  localAudio.defaultPlaybackRate = localAudio.playbackRate = fx.speed;
   drawFx();
 }
 function drawFx() {
@@ -607,7 +695,7 @@ $('seek').onclick = e => {
   if (audio.duration) audio.currentTime = (e.clientX - r.left) / r.width * audio.duration;
 };
 $('play').onclick = () => radio >= 0 ? (audio.paused ? tune(radio) : audio.pause()) : cur < 0 ? play(0) : audio.paused ? audio.play() : audio.pause();
-$('prev').onclick = () => radio >= 0 ? tune(radio - 1) : play(audio.currentTime > 3 ? cur : Math.max(0, cur - 1));
+$('prev').onclick = () => libraryMode ? playLibrary(audio.currentTime > 3 ? libraryCurrent : Math.max(0, libraryCurrent - 1)) : radio >= 0 ? tune(radio - 1) : play(audio.currentTime > 3 ? cur : Math.max(0, cur - 1));
 $('next').onclick = () => next(false);
 $('shuffle').onclick = () => $('shuffle').classList.toggle('sel', shuffle = !shuffle);
 $('repeat').onclick = () => $('repeat').classList.toggle('sel', repeat = !repeat);
@@ -617,14 +705,13 @@ $('reload').onclick = load;
 let radio = -1, stations = [];
 try { stations = JSON.parse(localStorage.stations) || []; } catch (e) {}
 function tune(i) {
-  localAudio.pause();
   if (!stations.length) return;
   radio = (i + stations.length) % stations.length; cur = -1; wanted = null; lines = [];
   $('words').textContent = ''; $('sync').hidden = true;
   [...$('list').children].forEach(b => b.classList.remove('sel'));
   audio.defaultPlaybackRate = audio.playbackRate = 1;
   $('now').textContent = stations[radio].name;
-  $('nowArtist').textContent = 'Internet Radio';
+  $('nowArtist').textContent = 'Internet radio';
   audio.src = `/radio?q=${quality}&url=` + encodeURIComponent(stations[radio].url);
   say('Connecting to ' + stations[radio].name + '…');
   audio.play().catch(() => say('Could not start the station. Check the link.'));
@@ -662,7 +749,7 @@ $('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lo
     try { localStorage.quality = key; } catch (e) {}
     $('quality').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
     if (radio >= 0) return tune(radio);
-    if (cur < 0) return;
+    if (libraryMode || cur < 0) return;
     // stejná skladba v nové kvalitě od stejného místa
     const at = audio.currentTime, paused = audio.paused;
     say('Switching quality…');
@@ -684,7 +771,7 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
 
 // průběh čtení z CD
 setInterval(async () => {
-  if (radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
+  if (libraryMode || radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
   const text = await (await fetch('/progress')).text();
   if (text && audio.readyState <= 2) say(text);
 }, 2000);
@@ -721,7 +808,48 @@ function option(box, key, cls, choices) {
   $(box).append(...buttons); set(on);
 }
 option('artStyle', 'square', 'square', ['Spinning CD', 'Album cover']);
-option('lyricStyle', 'textbox', 'textbox', ['Animated synced', 'Plain text box']);
+// Lyrics display modes; keep the existing Plain text box preference compatible.
+const lyricModes = [
+  ['animated', 'Animated synced'],
+  ['blurry-wave', 'Blurry Wave'],
+  ['textbox', 'Plain text box']
+];
+let lyricMode = 'animated';
+try { lyricMode = localStorage.getItem('lyricMode') || (localStorage.getItem('textbox') === '1' ? 'textbox' : 'animated'); } catch (e) {}
+function setLyricMode(mode) {
+  lyricMode = mode;
+  document.body.classList.remove('textbox', 'blurry-wave');
+  if (mode !== 'animated') document.body.classList.add(mode);
+  [...$('lyricStyle').querySelectorAll('button')].forEach(b => b.classList.toggle('sel', b.dataset.mode === mode));
+  try { localStorage.setItem('lyricMode', mode); localStorage.setItem('textbox', mode === 'textbox' ? '1' : '0'); } catch (e) {}
+}
+for (const [mode, label] of lyricModes) {
+  const b = document.createElement('button'); b.textContent = label; b.dataset.mode = mode;
+  b.onclick = () => setLyricMode(mode);
+  $('lyricStyle').append(b);
+}
+setLyricMode(lyricModes.some(([mode]) => mode === lyricMode) ? lyricMode : 'animated');
+
+// Background movement presets; saved locally on this device.
+const bgModes = [
+  ['flow', 'Original flow'], ['orbit', 'Orbit'], ['wave', 'Wave'],
+  ['diagonal', 'Diagonal'], ['pulse', 'Pulse'], ['still', 'Still']
+];
+let bgMode = 'flow';
+try { bgMode = localStorage.getItem('bgMotion') || 'flow'; } catch (e) {}
+function setBgMotion(mode) {
+  bgMode = mode;
+  document.body.classList.remove('bg-orbit', 'bg-wave', 'bg-diagonal', 'bg-pulse', 'bg-still');
+  if (mode !== 'flow') document.body.classList.add('bg-' + mode);
+  [...$('bgMotion').querySelectorAll('button')].forEach(b => b.classList.toggle('sel', b.dataset.mode === mode));
+  try { localStorage.setItem('bgMotion', mode); } catch (e) {}
+}
+for (const [mode, label] of bgModes) {
+  const b = document.createElement('button'); b.textContent = label; b.dataset.mode = mode;
+  b.onclick = () => setBgMotion(mode);
+  $('bgMotion').append(b);
+}
+setBgMotion(bgModes.some(([mode]) => mode === bgMode) ? bgMode : 'flow');
 
 drawStations();
 load();
