@@ -17,13 +17,16 @@ The PC reads the disc and runs a small NodeJS server. The console only opens a w
 ![Library](screenshots/playerv2.PNG)
 ![SettingsPage](screenshots/discstreamlogo.PNG)
 
-## Two ways to use disc-stream
+## Three ways to use disc-stream
 
 **Option A — PC server + PS5 browser (no jailbreak needed)**
 Your PC reads the CD and runs a Node.js server. You open the web player in the PS5 browser.
 
 **Option B — PS5 app (jailbroken PS5)**
 The player runs directly on the console, for saved tracks and music on USB drives.
+
+**Option C - Different PS5 Browser**
+I personally made this whilst using [Parallax Browser](https://github.com/rikleigh/parallax-browser) and this project works best on it. You can also use different homebrew browser to get the best results.
 
 ---
 
