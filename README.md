@@ -45,3 +45,52 @@ I personally made this whilst using [Parallax Browser](https://github.com/riklei
 1. Download `server.js`, `index.html`, `default-track-icon.png`, `cd.ps1`, `cd.js` and `cd.py` into one folder.
 2. Insert an audio CD.
 3. In that folder run:
+**node server.js**
+... and thats it! It will show you the IP to open, and done. Happy listening!
+
+## Option B: PS5 app (jailbroken PS5)
+### How to download and install
+
+1. Go to the **[Releases](../../releases/latest)** page.
+2. Download **`DSTR00001.zip`**.
+5. Run **ShadowMountPlus** on the console. It scans `/data/homebrew/`, registers the app, and the **disc-stream** icon appears on the home screen.
+6. Launch it from the home screen.
+
+### Important notes
+
+- **Port 8080:** the app listens on port 8080. Before launching, turn off any payloads that use this port (e.g. Payload Manager's web UI).
+- **USB path:** if you use a USB drive instead of `/data/homebrew/`, place the folder in `homebrew/` on the USB drive.
+- **Do not rename the folder:** the folder name must stay `DSTR00001` (it is the app's title ID).
+- **Do not unzip inside another folder:** the path must be `/data/homebrew/DSTR00001/eboot.bin`, not `/data/homebrew/DSTR00001/DSTR00001/eboot.bin`.
+
+### Troubleshooting
+
+- **Icon appears but nothing happens on launch:** check that `param.json` is inside `sce_sys/` (not in the root of `DSTR00001/`) and that `deeplinkUri` is `http://127.0.0.1:8080/`.
+- **Payload Manager opens instead of the player:** another payload is using port 8080 — turn it off and relaunch.
+- **Icon does not appear:** make sure ShadowMountPlus is running and the folder path is correct.
+
+---
+
+## Jailbroken PS5 extras (hopefully works) 
+
+- **Save tracks:** start an FTP server on the console, such as [ftpsrv](https://github.com/ps5-payload-dev/ftpsrv), then use the **More** tab.
+- **Play without the PC:** [`ps5-app`](ps5-app/README.md) runs the player on the console itself, for saved tracks and music on USB drives.
+
+## Troubleshooting (PC server)
+
+- **Linux, "No access to /dev/sr0":** run `sudo usermod -aG cdrom $USER` (on Arch the group is `optical`), then log out and in.
+- **macOS, "No readable CD":** wait until the CD shows up in Finder, then press *Reload CD*.
+- **TLS / "wrong version number" error:** the address was opened with `https://`.
+- **FTP "connection refused":** the FTP server is not running or uses another port.
+- **No sound with effects on:** reload the page and leave the equalizer off.
+
+## Security
+
+The server has **no password**. Use it only on a home network you trust and never expose it to the internet. Anyone on the network can use it, including the radio proxy, which fetches the links it is given.
+
+## Credits
+
+[Cover Art Archive](https://coverartarchive.org), [lrc.red](https://lrc.red) and the iTunes Search API. Special thanks to **8BiTw0LF** and **Claude** for making the PS5 APP working 🙏
+
+
+This repository contains no music, lyrics or cover art. Use it with discs you own.
