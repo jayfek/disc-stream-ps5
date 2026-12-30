@@ -3,7 +3,7 @@
 
 The PC reads the disc and runs a small NodeJS server. The console only opens a web page, so technically **no jailbreak is needed for listening**. But if you want the best experience in PS5, id consider doing it. Lyrics are being fetched from lrc.red 
 
-![Player](screenshots/playerv2.PNG)
+![Player](screenshots/player.png)
 
 ## Features
 
@@ -14,6 +14,9 @@ The PC reads the disc and runs a small NodeJS server. The console only opens a w
 - Internet radio from a direct stream, `.m3u` or `.pls` link (probably will be useless but i tought it would be a cool idea, turns out it only looked cool inside my head duh)
 - Fullscreen mode, moving background, customizable look **NOTE: To make FULLSCREEN work in PS5, use different browser than the standard one** 
 - Optional: save tracks to a jailbroken PS5 over FTP
+![Library](screenshots/playerv2.PNG)
+![SettingsPage](screenshots/discstreamlogo.PNG)
+  
 
 ## Requirements
 
