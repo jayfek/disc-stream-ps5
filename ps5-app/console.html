@@ -19,7 +19,9 @@
     try { localStorage.pc = host; } catch (e) {}
     location.href = 'http://' + (host.includes(':') ? host : host + ':8080') + '/';
   };
-  row.append(pc, go); $('libraryList').before(row);     // above the songs, which can be many
+  row.append(pc, go);
+  const libraryList = document.getElementById('libraryList');
+  if (libraryList) libraryList.before(row);   // above the songs, which can be many
   showTab('library');
   scanLocalLibrary().then(() => {
     tell(libraryTracks.length
