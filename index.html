@@ -71,7 +71,8 @@ main { display:block; max-width:1100px; margin:auto; }
 #player > div:first-child { width:min(100%,56vh,520px); }
 #lyrics { flex:1 1 300px; }
 #lyrics:has(#words:empty) { display:none; }
-#now { text-align:center; min-height:1.4em; }
+#now { text-align:center; min-height:1.4em; margin:10px 0 2px; }
+#nowArtist { text-align:center; min-height:1.2em; margin:0 0 14px; color:#ffffffa8; font:400 .78rem/1.4 "Trebuchet MS",sans-serif; letter-spacing:.04em; }
 summary { cursor:pointer; padding:14px; margin:10px 0; background:#ffffff12; border-radius:14px; }
 #bg { inset:0; overflow:hidden; opacity:1; animation:none; background:#171032; --c1:#ff5fa2; --c2:#46e0d0; --c3:#7b4dff; --c4:#ff9d4d; }
 #bg i { position:absolute; width:90vmax; height:90vmax; border-radius:50%; opacity:.75; will-change:transform; background:radial-gradient(closest-side,var(--c1),transparent); left:-30vmax; top:-30vmax; animation:flow1 17s ease-in-out infinite alternate; }
@@ -122,6 +123,7 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
   <div>
     <div id="stage"><canvas id="viz" width="600" height="600"></canvas><div id="disc"></div></div>
     <h2 id="now"></h2>
+    <div id="nowArtist"></div>
     <div id="seek"><div id="fill"></div></div>
     <div class="row"><span id="time">0:00 / 0:00</span></div>
     <div class="row"><button id="prev" aria-label="Previous"><svg class="fill" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button id="play" aria-label="Play or pause"><svg class="fill i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><svg class="fill i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg></button><button id="next" aria-label="Next"><svg class="fill" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>
@@ -177,7 +179,7 @@ body.textbox #words p { margin:8px 0; font:400 1rem/1.5 "Trebuchet MS",sans-seri
   <div class="row" id="lyricStyle"><span>Lyrics</span></div>
 </section>
 <section id="more" hidden>
-  <div class="row"><button id="save">Download track</button><button id="saveAll">Download album</button></div>
+  <div class="row"><button id="save">Download track (legacy method)</button><button id="saveAll">Download album</button></div>
   <p id="saved" role="status"></p>
   <div class="row"><input id="q" placeholder="Artist and album"><button id="find">Find cover</button></div>
   <div class="row"><button id="reload">Reload CD</button></div>
@@ -350,6 +352,7 @@ function play(i) {
   if (!disc || !disc.tracks[i]) return;
   cur = i; radio = -1;
   $('now').textContent = disc.tracks[i].title || 'Track ' + disc.tracks[i].n;
+  $('nowArtist').textContent = disc.artist || '';
   audio.defaultPlaybackRate = fx.speed;
   [...$('list').children].forEach((b, j) => b.classList.toggle('sel', i === j));
   say('Reading the track from CD…');
@@ -621,6 +624,7 @@ function tune(i) {
   [...$('list').children].forEach(b => b.classList.remove('sel'));
   audio.defaultPlaybackRate = audio.playbackRate = 1;
   $('now').textContent = stations[radio].name;
+  $('nowArtist').textContent = 'Internet Radio';
   audio.src = `/radio?q=${quality}&url=` + encodeURIComponent(stations[radio].url);
   say('Connecting to ' + stations[radio].name + '…');
   audio.play().catch(() => say('Could not start the station. Check the link.'));
