@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF */
 /* disc-stream for the PS5: the player from ../index.html, running on the console itself.
  *
  * A payload for the ELF loader (port 9021). It answers the same requests as server.js for the local library, so index.html is
@@ -5,7 +6,7 @@
  *
  *   GET  /                    index.html, and after it console.html, which opens the library
  *   GET  /api/library         the songs in the folders below
- *   GET  /library-track/<id>  one of them, with ranges. MP3 and plain WAV go out as they are; everything else becomes WAV on the
+ *   GET  /library-track/<id>  one of them, with ranges (?wav: always as WAV). MP3 and plain WAV go out as they are; everything else becomes WAV on the
  *                             way (sound.cpp), so the browser needs no decoder of its own for it
  *   POST /quit                a newer copy asks this one to stop
  */
@@ -51,10 +52,10 @@ EMBED(icon_png, "icon0.png");
 /* ---- the library ---- */
 /* /data/music is where "Download track" and "Download album" put songs (PS5_DIR in server.js) */
 #ifdef HOST_TEST
-#define INSTRUMENTS "test-music/instruments.sf2"
+#define LOG "disc-stream.log"
 static const char *folders[] = { "test-music", "test-usb" };
 #else
-#define INSTRUMENTS "/data/music/instruments.sf2"
+#define LOG "/data/disc-stream.log"
 static const char *folders[] = { "/data/music", "/mnt/usb0", "/mnt/usb1", "/mnt/usb2", "/mnt/usb3",
                                  "/mnt/usb4", "/mnt/usb5", "/mnt/usb6", "/mnt/usb7" };
 #endif
@@ -104,10 +105,29 @@ static int send_all(int c, const void *data, size_t size) {
     return 0;
 }
 
+/* What the console's browser asked for and got, for finding errors: LOG, new at every start. It holds no names of songs. */
+static pthread_mutex_t log_lock = PTHREAD_MUTEX_INITIALIZER;
+static FILE *log_file;
+static void note(const char *format, ...) __attribute__((format(printf, 1, 2)));
+static void note(const char *format, ...) {
+    va_list a;
+    pthread_mutex_lock(&log_lock);
+    if (log_file && ftell(log_file) < 1 << 20) {
+        fprintf(log_file, "%lld ", (long long)time(NULL));
+        va_start(a, format);
+        vfprintf(log_file, format, a);
+        va_end(a);
+        fputc('\n', log_file);
+        fflush(log_file);
+    }
+    pthread_mutex_unlock(&log_lock);
+}
+
 static int head(int c, const char *status, const char *type, long long length, const char *extra) {
     char h[512];
-    int n = snprintf(h, sizeof(h), "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %lld\r\nCache-Control: no-store\r\n"
-                     "%sConnection: close\r\n\r\n", status, type, length, extra ? extra : "");
+    int n = snprintf(h, sizeof(h), "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %lld\r\n%s"
+                     "Connection: close\r\n\r\n", status, type, length, extra ? extra : "Cache-Control: no-store\r\n");
+    note("  -> %s, %s, %lld bytes", status, type, length);
     return send_all(c, h, (size_t)n);
 }
 
@@ -227,7 +247,7 @@ static void wav_head(unsigned char h[44], sound_format f) {
     number(h + 40, data, 4);
 }
 
-static void send_song(int c, const char *id, const char *range, int body) {
+static void send_song(int c, const char *id, const char *range, int body, int decode) {
     char path[1024] = "", extra[160], why[200] = "", *end;
     unsigned long i = strtoul(id, &end, 10);
     pthread_mutex_lock(&library_lock);
@@ -237,7 +257,7 @@ static void send_song(int c, const char *id, const char *range, int body) {
     struct stat st;
     if (!path[0] || stat(path, &st)) { answer(c, "404 Not Found", "Track not found. Rescan the library.", body); return; }
 
-    const char *type = plain_type(path);
+    const char *type = decode ? NULL : plain_type(path);
     sound *decoded = NULL;
     int fd = -1;
     long long size = (long long)st.st_size;
@@ -302,7 +322,7 @@ static atomic_int quit;
 
 static void *serve(void *arg) {
     int c = (int)(intptr_t)arg;
-    char request[8192], *range = NULL, *host = NULL;
+    char request[8192], *range = NULL, *host = NULL, *agent = NULL;
     size_t got = 0;
     request[0] = 0;
     while (got < sizeof(request) - 1 && !strstr(request, "\r\n\r\n")) {
@@ -316,12 +336,17 @@ static void *serve(void *arg) {
     while ((line = strtok_r(NULL, "\r\n", &save))) {
         if (!strncasecmp(line, "Range:", 6)) range = line + 6 + strspn(line + 6, " ");
         if (!strncasecmp(line, "Host:", 5)) host = line + 5 + strspn(line + 5, " ");
+        if (!strncasecmp(line, "User-Agent:", 11)) agent = line + 11 + strspn(line + 11, " ");
     }
+    note("%s %s, host %s, range %s, %s", method, url, host ? host : "-", range ? range : "-", agent ? agent : "-");
+    int decode = strstr(url, "?wav") != NULL;    /* the page's own player (index.html) wants everything as WAV */
     url[strcspn(url, "?")] = 0;
     int body = strcmp(method, "HEAD") != 0;
 
     /* only our own address, so that no other web page can read the library through a name that points here */
-    if (!host || (strcmp(host, "127.0.0.1:8084") && strcmp(host, "localhost:8084"))) answer(c, "403 Forbidden", "Use " URL, body);
+    /* (a player inside the system may leave out the port, or the whole line) */
+    size_t named = host ? strcspn(host, ":") : 0;
+    if (host && !(named == 9 && (!strncmp(host, "127.0.0.1", 9) || !strncasecmp(host, "localhost", 9)))) answer(c, "403 Forbidden", "Use " URL, body);
     else if (!strcmp(method, "POST") && !strcmp(url, "/quit")) { answer(c, "200 OK", "bye", 1); quit = 1; }
     else if (strcmp(method, "GET") && body) answer(c, "405 Method Not Allowed", "Not on the console.", 1);
     else if (!strcmp(url, "/")) {
@@ -330,7 +355,8 @@ static void *serve(void *arg) {
             send_all(c, console_html, b);
     }
     else if (!strcmp(url, "/api/library")) send_library(c, body);
-    else if (!strncmp(url, "/library-track/", 15)) send_song(c, url + 15, range, body);
+    else if (!strncmp(url, "/library-track/", 15)) send_song(c, url + 15, range, body, decode);
+    else if (!strcmp(url, "/player")) answer(c, "200 OK", "", body);    /* what the page says about its player is in the log now */
     else if (!strcmp(url, "/progress")) answer(c, "200 OK", "", body);
     else if (!strcmp(url, "/api/disc")) answer(c, "503 Service Unavailable", "CDs are played from the PC.", body);
     else answer(c, "404 Not Found", "Not found.", body);
@@ -342,7 +368,8 @@ static void *serve(void *arg) {
 /* ---- the console ---- */
 #ifdef HOST_TEST
 static void toast(const char *words) { printf("[toast] %s\n", words); fflush(stdout); }
-static void add_tile(void) { }
+static int add_tile(void) { return 1; }
+static int sceUserServiceInitialize(void *p) { (void)p; return 0; }
 static void open_browser(void) { }
 #else
 #include <ps5/kernel.h>
@@ -351,7 +378,7 @@ int sceKernelSendNotificationRequest(int, notification *, size_t, int);
 int sceUserServiceInitialize(void *);
 int sceSystemServiceLaunchWebBrowser(const char *, void *);
 int sceAppInstUtilInitialize(void);
-int sceAppInstUtilAppInstallTitleDir(const char *, const char *, void *);
+int sceAppInstUtilAppInstallAll(void *);
 
 static void toast(const char *words) {
     static notification n;
@@ -370,22 +397,48 @@ static int put(const char *path, const char *data, const char *end) {
     return fclose(f) == 0 && ok ? 0 : -1;
 }
 
-/* A tile on the home screen that is nothing but a link (deeplinkUri) to this server. */
-static void add_tile(void) {
-    struct stat st;
-    if (!stat("/user/appmeta/" TITLE_ID "/param.json", &st)) return;
+/* Not every firmware has sceAppInstUtilAppInstallTitleDir. Linked in, its absence would keep the whole program from starting,
+ * so it is looked up; without it the system goes through all of /user/app instead. */
+static int install_tile(void) {
+    int (*install)(const char *, const char *, void *) = NULL;
+    uint32_t library = 0;
+    int e = sceAppInstUtilInitialize();
+    if (e) return e;
+    if (!kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &library)) install = (int (*)(const char *, const char *, void *))kernel_dynlib_resolve(-1, library, "Wudg3Xe3heE");
+    return install ? install(TITLE_ID, "/user/app/", NULL) : sceAppInstUtilAppInstallAll(NULL);
+}
+
+static int tile_is_ours(void) {
+    char at[1024];
+    size_t size = (size_t)(param_json_end - param_json);
+    FILE *f = fopen("/user/appmeta/" TITLE_ID "/param.json", "rb");
+    if (!f) return 0;
+    size_t n = fread(at, 1, sizeof(at), f);
+    fclose(f);
+    return n == size && !memcmp(at, param_json, size);
+}
+
+/* A tile on the home screen that is nothing but a link (deeplinkUri) to this server. 1: it is there */
+static int add_tile(void) {
+    if (tile_is_ours()) return 1;    /* another release of disc-stream has a tile of the same name that opens a PC */
     mkdir("/user/app/" TITLE_ID, 0755);
     mkdir("/user/app/" TITLE_ID "/sce_sys", 0755);
     if (put("/user/app/" TITLE_ID "/sce_sys/param.json", param_json, param_json_end) ||
-        put("/user/app/" TITLE_ID "/sce_sys/icon0.png", icon_png, icon_png_end)) { toast("disc-stream: could not write the home screen tile"); return; }
+        put("/user/app/" TITLE_ID "/sce_sys/icon0.png", icon_png, icon_png_end)) { toast("disc-stream: could not write the home screen tile"); return 0; }
+    uint64_t before = kernel_get_ucred_authid(-1);
     kernel_set_ucred_authid(-1, 0x4801000000000013L); /* the installer only listens to system programs */
-    int e = sceAppInstUtilInitialize();
-    if (!e) e = sceAppInstUtilAppInstallTitleDir(TITLE_ID, "/user/app/", NULL);
-    if (e) { char why[96]; snprintf(why, sizeof(why), "disc-stream: no home screen tile (0x%08x)", (unsigned)e); toast(why); }
+    int e = install_tile();
+    if (before) kernel_set_ucred_authid(-1, before);
+    if (e) { char why[96]; snprintf(why, sizeof(why), "disc-stream: no home screen tile (0x%08x)", (unsigned)e); toast(why); return 0; }
+    if (!tile_is_ours()) { /* the system kept the old one */
+        put("/user/appmeta/" TITLE_ID "/param.json", param_json, param_json_end);
+        note("the tile of another release was replaced");
+        toast("disc-stream: if the tile opens a wrong page, delete it and send disc-stream.elf again");
+    }
+    return 1;
 }
 
 static void open_browser(void) {
-    sceUserServiceInitialize(NULL);
     int e = sceSystemServiceLaunchWebBrowser(URL, NULL);
     if (e) printf("[disc-stream] browser: 0x%08x\n", (unsigned)e);
 }
@@ -421,9 +474,11 @@ int main(void) {
     for (int i = 0; i < 6 && s < 0; ++i) if ((s = listen_here()) < 0) sleep(1);
     if (s < 0) { toast("disc-stream: port 8084 is in use"); return 1; }
 
-    sound_instruments(INSTRUMENTS);
-    add_tile();
-    toast("disc-stream is running. Open it from the home screen.");
+    log_file = fopen(LOG, "w");
+    note("disc-stream 1.2.0");
+    sound_instruments(folders, (int)(sizeof(folders) / sizeof(folders[0])));
+    sceUserServiceInitialize(NULL); /* the installer and the browser both need it */
+    toast(add_tile() ? "disc-stream is running. Open it from the home screen." : "disc-stream is running. Open " URL " in the browser.");
     open_browser();
 
     pthread_attr_t attr;

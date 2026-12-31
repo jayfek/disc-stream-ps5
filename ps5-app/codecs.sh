@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF
 # Fetches and builds what turns every kind of audio file into plain sound: ./codecs.sh ps5|pc -> codecs/ps5 or codecs/pc
 #   FFmpeg         every audio decoder it has          LGPL-2.1-or-later
 #   libopenmpt     tracker modules (MOD, XM, S3M, IT)  BSD-3-Clause
 #   libgme         game music (NSF, SPC, VGM, GBS)     LGPL-2.1-or-later
 #   libsidplayfp   Commodore 64 (SID)                  GPL-2.0-or-later
 #   TinySoundFont  MIDI                                MIT
-#   TimGM6mb.sf2   the instruments for MIDI            GPL-2.0, by Tim Brechbill
 # Needs clang, lld, make, cmake, nasm, pkg-config, git and curl.
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -27,8 +27,7 @@ fetch gme     https://github.com/libgme/game-music-emu 0.6.6            e5088858
 file sid.tar.gz https://github.com/libsidplayfp/libsidplayfp/releases/download/v2.16.1/libsidplayfp-2.16.1.tar.gz ace0f73c2ef8645ab069ce1b298b10e31e36af7b5996109983b2b67ad60ff3ca
 file tsf.h https://raw.githubusercontent.com/schellingb/TinySoundFont/a3621a19c6504885cd9583e6e26c35bc954fc8ec/tsf.h 70d55963c98f60ebb81518eaa1f25d46888d5180eb5f5289fd6b74ffc177d197
 file tml.h https://raw.githubusercontent.com/schellingb/TinySoundFont/a3621a19c6504885cd9583e6e26c35bc954fc8ec/tml.h 93257db259e0efb2ea2037d7157841bec8cb4a2d7986286e43c8090705326546
-file TimGM6mb.sf2 https://raw.githubusercontent.com/craffel/pretty-midi/0.2.10/pretty_midi/TimGM6mb.sf2 82475b91a76de15cb28a104707d3247ba932e228bada3f47bba63c6b31aaf7a1
-cp "$src"/{tsf.h,tml.h,TimGM6mb.sf2} "$out/include/"
+cp "$src"/{tsf.h,tml.h} "$out/include/"
 
 cross=(); host=()
 if [[ $which == ps5 ]]; then

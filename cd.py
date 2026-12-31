@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF
 """Reads audio CDs on Linux, with nothing but Python 3. Called by cd.js:
      cd.py toc DRIVE                      the table of contents as JSON, the lead-out last
      cd.py rip DRIVE START COUNT OUT.wav  COUNT sectors from START
