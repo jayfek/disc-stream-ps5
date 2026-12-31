@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF
 // Reads audio CDs on macOS and Linux. Windows uses cd.ps1. Both give the same: toc(), rip() and folder().
 const fs = require('fs'), path = require('path');
 const run = require('util').promisify(require('child_process').execFile);

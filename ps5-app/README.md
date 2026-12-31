@@ -7,10 +7,10 @@ It uses the normal `index.html` (built in, not a copy) and answers the same requ
 
 ## Use
 
-1. Build `disc-stream.elf` (see [Build](#build)) or use a ready-made one. Send it to the ELF loader on the console (port 9021), with your payload sender or:
+1. Download [`disc-stream.elf`](https://github.com/8BiTw0LF/disc-stream-ps5/raw/main/ps5-app/disc-stream.elf), which is ready to use. Send it to the ELF loader on the console (port 9021), with your payload sender or:
 
    ```
-   nc -q0 <PS5 address> 9021 < disc-stream.elf
+   nc <PS5 address> 9021 < disc-stream.elf
    ```
 
 2. The browser opens with your songs. A **disc-stream** tile is added to the home screen, which opens the same page.
@@ -45,15 +45,19 @@ and seeking works.
 - Files with copy protection (some M4P, AAX and WMA) do not play.
 - Musepack SV4 to SV6 does not play. SV7 and SV8 do.
 - Game music and SID files that do not tell their length play for 2:30 a tune. All tunes in a file are played after each other.
-- MIDI has built-in instruments. To use others, put a SoundFont at `/data/music/instruments.sf2`.
+- MIDI files hold notes only. Put [`instruments.sf2`](https://github.com/8BiTw0LF/disc-stream-ps5/raw/main/ps5-app/instruments.sf2) in `/data/music` or in the top folder of a USB drive. Any other SoundFont with that name works too.
 
 ## Good to know
 
 - It only listens on the console itself (`127.0.0.1:8084`), so nothing on the network can reach your files.
-- It only reads your music. The one thing it writes is the tile, in `/user/app/DSTR00001`.
+- It only reads your music. It writes the tile (`/user/app/DSTR00001`) and a log.
+- The log is `/data/disc-stream.log`, new at every start. It shows what the browser asked for, without names of songs.
+- If the console's own audio player does not start within 6 seconds, the page tries other ways to play it (`backup()` in `index.html`).
 - The equalizer and effects are hidden here, because `index.html` only connects them to the CD and radio player.
 
 ## Build
+
+You only need this if you change something.
 
 Linux or WSL with `clang`, `lld`, `gcc`, `make`, `cmake`, `nasm`, `pkg-config`, `git` and `curl`, and the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk):
 
@@ -66,10 +70,7 @@ run `./disc-stream-test` and open `http://127.0.0.1:8084/`.
 
 The home screen tile works the way [websrv](https://github.com/ps5-payload-dev/websrv) by John Törnblom does it.
 
-## Licenses of the decoders
+## Licenses
 
-`disc-stream.elf` contains [FFmpeg](https://ffmpeg.org) (LGPL-2.1+), [libopenmpt](https://lib.openmpt.org) (BSD),
-[libgme](https://github.com/libgme/game-music-emu) (LGPL-2.1+), [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp) (GPL-2.0+),
-[TinySoundFont](https://github.com/schellingb/TinySoundFont) (MIT) and the instruments TimGM6mb by Tim Brechbill (GPL-2.0).
-The finished file as a whole is therefore under the GPL-2.0 (`LICENSE-elf.txt`). `codecs.sh` names the exact versions and gets their source.
-This does not change the license of your own files.
+The source here is under the MIT license. The finished `disc-stream.elf` is under the GPL-3.0 or later because of what is built into it, and
+`instruments.sf2` is a separate file under the GPL-2.0. Every part and its license: [`THIRD-PARTY.md`](../THIRD-PARTY.md).

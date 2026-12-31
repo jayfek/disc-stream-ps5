@@ -429,6 +429,8 @@ body.bg-still #bg i { animation: none !important; transform: none !important; }
 #list .track-row .track-download.done { color:#8ee6a5; border-color:rgba(142,230,165,.28); }
 #list .track-row .track-download:disabled { opacity:.65; cursor:wait; }
 
+/* the title of the playing song was dark on dark */
+#libraryList button.sel, #libraryList button.sel span:first-child { color:#fff !important; }
 </style>
 <div id="bg"><i></i><i></i><i></i><i></i></div>
 <button id="exit" hidden>Exit fullscreen</button>
@@ -524,13 +526,13 @@ function art(q) {
   const img = new Image(), url = `/cover?v=${Date.now()}` + (q ? '&q=' + encodeURIComponent(q) : '');
   img.onload = () => {
     $('disc').style.backgroundImage = `url(${img.src})`;
-    // barvy rozhraní podle obalu
+    // colors of the page from the cover
     try {
       const c = document.createElement('canvas').getContext('2d');
       c.drawImage(img, 0, 0, 8, 8);
       const px = c.getImageData(0, 0, 8, 8).data;
       let best = [0, 0, 0], score = -1;
-      // jedna výrazná barva z každé čtvrtiny obalu
+      // one strong color from each quarter of the cover
       [[0,0], [4,0], [0,4], [4,4]].forEach(([x0, y0], n) => {
         let pick = [0, 0, 0], top = -1;
         for (let y = y0; y < y0 + 4; y++) for (let x = x0; x < x0 + 4; x++) {
@@ -667,8 +669,8 @@ async function scanLocalLibrary() {
     libraryTracks = data.files || [];
     const counts = {};
     libraryTracks.forEach(t => counts[t.source] = (counts[t.source] || 0) + 1);
-    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No MP3 files found.';
-    $('libraryStatus').textContent = `${libraryTracks.length} MP3 file(s) found.`;
+    $('librarySources').textContent = Object.entries(counts).map(([k,v]) => `${k}: ${v}`).join('  •  ') || 'No MP3 or WAV files found.';
+    $('libraryStatus').textContent = `${libraryTracks.length} song(s) found.`;
     renderLibrary();
   } catch (e) {
     $('libraryStatus').textContent = 'Scan failed: ' + e.message;
@@ -772,7 +774,7 @@ function next(auto) {
   if (cur + 1 < n) play(cur + 1); else if (repeat || !auto) play(0);
 }
 
-// texty
+// lyrics
 let lines = [], offset = 0, active = -1, wanted;
 async function loadWords(n) {
   const key = wanted = disc.id + n;
@@ -802,7 +804,7 @@ function syncWords() {
     });
   }
   if (i < 0 || !els[i]) return;
-  // výplň řádku je odhad podle začátku dalšího řádku
+  // how far a line is filled is a guess from where the next line starts
   const start = lines[i].time + offset, end = Math.min(lines[i + 1]?.time + offset || start + 5, start + 7);
   els[i].style.setProperty('--p', Math.min(100, (audio.currentTime - start) / Math.max(.5, end - start) * 100) + '%');
 }
@@ -818,7 +820,7 @@ $('words').onclick = e => {
   if (lines[i]?.time != null && !document.body.classList.contains('textbox')) { audio.currentTime = Math.max(0, lines[i].time + offset); audio.play(); }
 };
 
-// stažení do PS5
+// download to the PS5
 let saving = false;
 async function save(tracks) {
   if (saving || !tracks.length) return;
@@ -835,7 +837,7 @@ async function save(tracks) {
 $('save').onclick = () => cur < 0 ? $('saved').textContent = 'Choose a track first.' : save([disc.tracks[cur]]);
 $('saveAll').onclick = () => disc && save(disc.tracks);
 
-// ekvalizér (Web Audio)
+// equalizer (Web Audio)
 const HZ = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const PRESETS = { Flat:[0,0,0,0,0,0,0,0,0,0], Bass:[8,7,5,3,1,0,0,0,0,0], Rock:[5,4,2,0,-2,-1,2,4,5,5],
   Pop:[-1,0,2,4,5,4,2,0,-1,-1], Vocals:[-3,-3,-1,1,4,5,4,2,0,-2], Treble:[0,0,0,0,0,1,3,5,7,8] };
@@ -853,7 +855,7 @@ function draw() {
 }
 function apply() {
   filters.forEach((f, i) => f.gain.value = gains[i]);
-  if (pre) pre.gain.value = Math.pow(10, -Math.max(0, ...gains) / 20); // proti zkreslení
+  if (pre) pre.gain.value = Math.pow(10, -Math.max(0, ...gains) / 20); // against distortion
   try { localStorage.eq = JSON.stringify(gains); } catch (e) {}
 }
 function set(i, step) {
@@ -872,6 +874,7 @@ $('eqOn').onclick = () => {
     analyser = ctx.createAnalyser(); analyser.fftSize = 256; data = new Uint8Array(128);
     buildFx(ctx, node, analyser); analyser.connect(ctx.destination);
     ctx.createMediaElementSource(audio).connect(pre);
+    audio.rewire();
     ctx.resume(); apply(); draw();
     $('eq').hidden = $('presets').hidden = false; $('eqOn').hidden = true;
     $('fx').hidden = false;
@@ -883,7 +886,7 @@ $('presets').append(...Object.keys(PRESETS).map(name => {
   return b;
 }));
 
-// efekty: pitch v půltónech, rychlost, dozvuk a ozvěna 0–10
+// effects: pitch in semitones, speed, reverb and echo 0-10
 const CLEAN = { pitch:0, speed:1, reverb:0, echo:0, tone:'', pan:false };
 const FX = { 'No effect':{}, Chipmunk:{ speed:1.5 }, 'Deep voice':{ pitch:-5 },
   Nightcore:{ speed:1.25 }, 'Slowed + reverb':{ speed:.85, reverb:5 }, 'Cathedral':{ reverb:9 },
@@ -931,7 +934,7 @@ function buildFx(ctx, from, to) {
 }
 function applyFx() {
   const { input, tone, wet, echo, ctx } = nodes;
-  // posun výšky je v cestě jen když je potřeba
+  // the pitch shifter is only in the path when it is needed
   input.disconnect();
   if (nodes.shift) nodes.shift.disconnect();
   if (fx.pitch) {
@@ -974,7 +977,7 @@ $('fxSet').append(...Object.keys(FX).map(name => {
   return b;
 }));
 
-// kruhové spektrum kolem disku
+// round spectrum around the disc
 const g = $('viz').getContext('2d');
 let last = 0;
 (function frame(t) {
@@ -1014,14 +1017,14 @@ $('shuffle').onclick = () => $('shuffle').classList.toggle('sel', shuffle = !shu
 $('repeat').onclick = () => $('repeat').classList.toggle('sel', repeat = !repeat);
 $('find').onclick = () => { if ($('q').value.trim()) { say('Looking for a cover…'); art($('q').value.trim()); } };
 $('reload').onclick = load;
-// rádio
+// radio
 let radio = -1, stations = [];
 try { stations = JSON.parse(localStorage.stations) || []; } catch (e) {}
 function tune(i) {
   if (!stations.length) return;
   radio = (i + stations.length) % stations.length; cur = -1; wanted = null; lines = [];
   $('words').textContent = ''; $('sync').hidden = true;
-  [...$('list').children].forEach(b => b.classList.remove('sel'));
+  $('list').querySelectorAll('.track-play').forEach(b => b.classList.remove('sel'));
   localAudio.pause();
   audio.defaultPlaybackRate = audio.playbackRate = 1;
   $('now').textContent = stations[radio].name;
@@ -1052,7 +1055,7 @@ $('radd').onclick = () => {
   $('rname').value = $('rurl').value = '';
   tune(stations.length - 1);
 };
-// kvalita streamu
+// stream quality
 let quality = 'high';
 try { quality = localStorage.quality || quality; } catch (e) {}
 $('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lowest']].map(([key, label]) => {
@@ -1064,7 +1067,7 @@ $('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lo
     $('quality').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
     if (radio >= 0) return tune(radio);
     if (cur < 0) return;
-    // stejná skladba v nové kvalitě od stejného místa
+    // the same song in the new quality from the same place
     const at = audio.currentTime, paused = audio.paused;
     say('Switching quality…');
     audio.src = `/track/${disc.id}/${disc.tracks[cur].n}?q=${quality}`;
@@ -1073,7 +1076,224 @@ $('quality').append(...[['high', 'Highest'], ['medium', 'Balanced'], ['low', 'Lo
   return b;
 }));
 
-// záložky
+// Some browsers, the PS5's own among them, do not get going with <audio>: the time stays at 0:00. Then this takes over. It tries, in this order:
+//   browser  <audio> as it is
+//   own      reads the song itself and plays it with Web Audio
+//   aac      <audio> again, with AAC instead of WAV or MP3 (made by the server, needs ffmpeg)
+// The rest of the page does not notice, as it goes on using the same element. The server window shows what happened.
+const ways = { now: 'browser', ctx: null, told: '' };
+function backup(el, say) {
+  const PATIENCE = 6000, AHEAD = 8, PIECE = .5;      // ms until the next way; seconds
+  const own = HTMLMediaElement.prototype, real = name => Object.getOwnPropertyDescriptor(own, name);
+  let source = '', mine = false, paused = true, timer = 0, run = 0, rate = 1;
+  let from = 0, begin = 0, length = 0, song = null, reader = null, pieces = [], why = '';
+  const tell = type => el.dispatchEvent(new Event(type));
+  const isFile = () => /^\/(library-)?track\//.test(source);
+  const plain = () => source.startsWith('/library') ? source + '?wav' : source.split('?')[0];
+  const now = () => mine ? (begin ? Math.min(length || Infinity, from + Math.max(0, ways.ctx.currentTime - begin) * rate) : from) : real('currentTime').get.call(el);
+  // has to happen during a click, or the browser keeps the sound off
+  const wake = () => {
+    try {
+      if (pre) ways.ctx = pre.context;               // the equalizer has one already
+      ways.ctx = ways.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ways.ctx.state !== 'running') ways.ctx.resume();
+    } catch (e) { ways.ctx = null; }
+  };
+  const stop = () => {
+    run++;
+    if (reader) reader.cancel().catch(() => {});
+    reader = null;
+    for (const p of pieces) { p.onended = null; try { p.stop(); } catch (e) {} p.disconnect(); }
+    pieces = []; begin = 0;
+  };
+
+  // what the song is: { rate, frames } for a WAV that can be read piece by piece, or { sound } with all of it
+  async function open(url) {
+    const answer = await fetch(url, { headers: { Range: 'bytes=0-43' } });
+    if (!answer.ok) throw new Error('the server answered ' + answer.status);
+    const h = new DataView(await answer.arrayBuffer()), id = at => String.fromCharCode(...[0, 1, 2, 3].map(i => h.getUint8(at + i)));
+    if (h.byteLength === 44 && id(0) === 'RIFF' && id(36) === 'data' && h.getUint16(20, true) === 1 && h.getUint16(22, true) === 2 && h.getUint16(34, true) === 16)
+      return { rate: h.getUint32(24, true), frames: h.getUint32(40, true) / 4 };
+    return {};
+  }
+  async function whole(url) {
+    const all = await (await fetch(url)).arrayBuffer();
+    return new Promise((ok, bad) => ways.ctx.decodeAudioData(all, ok, bad));
+  }
+  const put = (sound, at, offset = 0) => {
+    const p = ways.ctx.createBufferSource();
+    p.buffer = sound; p.playbackRate.value = rate;
+    p.connect(pre && pre.context === ways.ctx ? pre : ways.ctx.destination);
+    p.onended = () => { pieces = pieces.filter(x => x !== p); };
+    p.start(at, offset);
+    pieces.push(p);
+  };
+  const wait = ms => new Promise(ok => setTimeout(ok, ms));
+
+  function prepare() {
+    const url = plain(), me = { url };
+    song = me;
+    me.ready = open(url).then(async x => {
+      if (!x.rate) x.sound = await whole(url);
+      Object.assign(me, x);
+      if (song !== me) return;
+      length = me.sound ? me.sound.duration : me.frames / me.rate;
+      tell('loadedmetadata'); tell('timeupdate');
+    });
+    me.ready.catch(() => {});
+  }
+
+  async function stream(at) {
+    stop();
+    const me = run, ctx = ways.ctx;
+    from = at;
+    try {
+      if (!song) prepare();
+      const s = song;
+      await s.ready;
+      if (me !== run) return;
+      from = Math.min(at, Math.max(0, length - .1));
+      let next = 0;
+      if (s.sound) {
+        begin = ctx.currentTime + .05; next = begin + (length - from) / rate;
+        put(s.sound, begin, from);
+        tell('playing');
+      } else {
+        const r = await fetch(s.url, { headers: { Range: `bytes=${44 + Math.floor(from * s.rate) * 4}-` } });
+        if (me !== run) { r.body.cancel(); return; }
+        reader = r.body.getReader();
+        let left = new Uint8Array(0), done = false;
+        while (!done) {
+          const want = Math.round(s.rate * PIECE) * 4, parts = [left];
+          let size = left.length;
+          while (size < want && !done) {
+            const got = await reader.read();
+            if (me !== run) return;
+            done = got.done;
+            if (got.value) { parts.push(got.value); size += got.value.length; }
+          }
+          const all = new Uint8Array(size);
+          let to = 0;
+          for (const p of parts) { all.set(p, to); to += p.length; }
+          for (let start = 0; ;) {
+            const use = Math.min(want, size - start - (size - start) % 4);
+            if (!use || (use < want && !done)) { left = all.slice(start); break; }
+            const pcm = new Int16Array(all.buffer, start, use / 2), sound = ctx.createBuffer(2, use / 4, s.rate);
+            for (let c = 0; c < 2; c++) { const d = sound.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = pcm[i * 2 + c] / 32768; }
+            if (!next) { next = begin = ctx.currentTime + .05; tell('playing'); }
+            else if (next < ctx.currentTime) { begin += ctx.currentTime - next; next = ctx.currentTime; }   // it came too late
+            put(sound, next); next += sound.duration / rate; start += use;
+          }
+          while (me === run && next - ctx.currentTime > AHEAD) await wait(200);
+          if (me !== run) return;
+        }
+      }
+      while (me === run && ctx.currentTime < next) await wait(100);
+      if (me === run) { stop(); from = length; paused = true; tell('timeupdate'); tell('ended'); }
+    } catch (e) {
+      if (me === run) { stop(); why = e.message || String(e); nextWay(); }
+    }
+  }
+
+  function report(text) {
+    const can = type => el.canPlayType(type) || 'no', error = real('error').get.call(el);
+    fetch('/player?' + new URLSearchParams({ text, why, error: error ? error.code + ' ' + (error.message || '') : 'none', state: real('readyState').get.call(el) + '/' + real('networkState').get.call(el),
+      wav: can('audio/wav'), mp3: can('audio/mpeg'), aac: can('audio/mp4; codecs="mp4a.40.2"'), webaudio: ways.ctx ? ways.ctx.state : 'no' })).catch(() => {});
+  }
+  function works() { if (ways.told !== ways.now) { ways.told = ways.now; report(`${ways.now} works`); } }
+  async function nextWay() {
+    clearTimeout(timer);
+    if (!isFile()) return;
+    const before = ways.now, at = now();
+    why = why || 'the time stayed at 0:00';
+    if (before === 'browser') {
+      // Web Audio only helps if its clock moves
+      const t = ways.ctx ? ways.ctx.currentTime : 0;
+      if (ways.ctx) await wait(500);
+      ways.now = ways.ctx && ways.ctx.currentTime > t ? 'own' : 'aac';
+    } else ways.now = before === 'own' ? 'aac' : 'none';
+    report(`${before} did not work, next: ${ways.now}`);
+    why = '';
+    if (ways.now === 'none') {
+      ways.now = 'browser'; mine = false; paused = true; own.pause.call(el); tell('pause');
+      return say('This browser cannot play the sound. Try another browser on the PS5.');
+    }
+    const was = paused;
+    own.pause.call(el);
+    paused = was;
+    load(source, at);
+    if (!was) { say('Starting another way…'); el.play(); }
+  }
+  function load(to, at = 0) {
+    clearTimeout(timer); stop();
+    source = to; from = at; length = 0; song = null;
+    mine = ways.now === 'own' && isFile();
+    if (mine) { own.removeAttribute.call(el, 'src'); own.load.call(el); prepare(); }
+    else real('src').set.call(el, ways.now === 'aac' && isFile() ? to.split('?')[0] + '?q=aac' : to);
+  }
+  // the browser gets its time from when the server has the song: reading it from the CD takes a while
+  function watch() {
+    const url = real('src').get.call(el);
+    clearTimeout(timer);
+    if (!isFile() || real('duration').get.call(el) > 0) return;
+    fetch(url, { headers: { Range: 'bytes=0-43' } }).then(r => r.arrayBuffer().then(() => {
+      if (!r.ok) why = 'the server answered ' + r.status;
+      if (url === real('src').get.call(el) && !paused && !(real('duration').get.call(el) > 0)) timer = setTimeout(nextWay, r.ok ? PATIENCE : 0);
+    })).catch(() => {});
+  }
+
+  el.addEventListener('loadedmetadata', () => { if (!mine && real('duration').get.call(el) > 0) { clearTimeout(timer); if (ways.now === 'aac') works(); } });
+  el.addEventListener('error', e => { if (!mine && !paused && isFile()) { e.stopImmediatePropagation(); nextWay(); } }, true);
+  setInterval(() => { if (mine && !paused && begin) { tell('timeupdate'); if (now() > from + 1) works(); } }, 250);
+
+  const prop = (name, get, set) => Object.defineProperty(el, name, { configurable: true, get, set });
+  const pass = name => () => real(name).get.call(el);
+  prop('src', pass('src'), v => load(v));
+  prop('currentTime', now, v => { if (!mine) real('currentTime').set.call(el, v); else if (paused) { stop(); from = v; tell('timeupdate'); } else stream(v); });
+  prop('duration', () => mine ? length || NaN : pass('duration')());
+  prop('paused', () => mine ? paused : pass('paused')());
+  prop('readyState', () => mine ? (begin ? 4 : 0) : pass('readyState')());
+  prop('playbackRate', () => rate, v => {
+    if (!mine) { rate = v; return real('playbackRate').set.call(el, v); }
+    if (v === rate) return;
+    const at = now();
+    rate = v;
+    if (begin && !paused) stream(at); else { stop(); from = at; }
+  });
+  prop('defaultPlaybackRate', () => rate, v => { real('defaultPlaybackRate').set.call(el, v); if (!begin) rate = v; });
+  el.getAttribute = n => n === 'src' ? source || null : own.getAttribute.call(el, n);
+  el.removeAttribute = n => { if (n === 'src') { clearTimeout(timer); stop(); source = ''; mine = false; paused = true; } own.removeAttribute.call(el, n); };
+  el.load = () => { if (!mine) own.load.call(el); };
+  el.play = () => {
+    wake();
+    paused = false;
+    if (mine) {
+      if (begin) tell('playing');
+      else stream(from >= length && length ? 0 : from);
+      return Promise.resolve();
+    }
+    const played = own.play.call(el);
+    watch();
+    return Promise.resolve(played).catch(e => {
+      if (e.name === 'NotAllowedError' || !isFile()) throw e;     // the page asks for a click
+    });
+  };
+  el.pause = () => {
+    clearTimeout(timer);
+    if (!mine) { paused = true; return own.pause.call(el); }
+    if (paused) return;
+    const at = now();
+    paused = true;
+    stop(); from = at;
+    tell('pause');
+  };
+  // the equalizer was turned on: go through it
+  el.rewire = () => { if (mine) { const at = now(); wake(); if (!paused) stream(at); } };
+}
+backup(audio, words => say(words));
+backup(localAudio, words => { $('localStatus').textContent = words; });
+
+// tabs
 function showTab(id) {
   document.querySelectorAll('main > section').forEach(x => x.hidden = x.id !== id);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('sel', b.dataset.tab === id));
@@ -1083,14 +1303,14 @@ document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
   if (b.dataset.tab === 'library' && !libraryTracks.length) scanLocalLibrary();
 });
 
-// průběh čtení z CD
+// progress of reading the CD
 setInterval(async () => {
   if (radio >= 0 || cur < 0 || audio.paused || audio.readyState > 2) return;
   const text = await (await fetch('/progress')).text();
   if (text && audio.readyState <= 2) say(text);
 }, 2000);
 
-// celá obrazovka (když ji prohlížeč neumí, aspoň schová ostatní prvky)
+// fullscreen (if the browser cannot do it, the other parts are at least hidden)
 function setFull(on) {
   document.body.classList.toggle('full', on);
   $('exit').hidden = !on;
@@ -1105,7 +1325,7 @@ $('exit').onclick = () => setFull(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setFull(false); });
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('full')) setFull(false); });
 
-// přizpůsobení
+// customizing
 function option(box, key, cls, choices) {
   let on = false;
   try { on = localStorage[key] === '1'; } catch (e) {}

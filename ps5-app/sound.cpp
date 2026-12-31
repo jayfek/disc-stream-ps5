@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF */
 /* See sound.h. Which library plays what:
  *   FFmpeg         everything that is recorded sound
  *   libopenmpt     tracker modules
@@ -44,12 +45,6 @@ extern "C" {
 #define TML_IMPLEMENTATION
 #define TML_NO_STDIO
 #include <tml.h>
-
-#ifndef SF2
-#error "SF2: the file with the built-in instruments"
-#endif
-__asm__(".section .rodata\n.global sf2_data\n.global sf2_end\nsf2_data:\n.incbin \"" SF2 "\"\nsf2_end:\n.byte 0\n.previous\n");
-extern "C" const char sf2_data[], sf2_end[];
 
 typedef std::vector<uint8_t> bytes;
 static const long long kMost = (0xffffffffLL - 64) / 4;   /* frames that fit into a WAV */
@@ -323,7 +318,8 @@ struct commodore : tunes {
 
 /* ---- MIDI ---- */
 static std::mutex sf2_lock;
-static std::string sf2_path;
+static const char *const *sf2_folders;
+static int sf2_count;
 static tsf *sf2_all;
 
 static void big(bytes &b, uint32_t v, int n) { while (n--) b.push_back(uint8_t(v >> (8 * n))); }
@@ -371,11 +367,13 @@ struct midi : sound {
         if (!length) { tml_free(all); throw std::runtime_error("This MIDI file cannot be read."); }
         {
             std::lock_guard<std::mutex> hold(sf2_lock);
-            if (!sf2_all && !sf2_path.empty()) try { const bytes own = load(sf2_path.c_str(), 1u << 30); sf2_all = tsf_load_memory(own.data(), int(own.size())); } catch (const std::exception &) { }
-            if (!sf2_all) sf2_all = tsf_load_memory(sf2_data, int(sf2_end - sf2_data));
+            for (int i = 0; i < sf2_count && !sf2_all; ++i) try {
+                const bytes own = load((std::string(sf2_folders[i]) + "/instruments.sf2").c_str(), 1u << 30);
+                sf2_all = tsf_load_memory(own.data(), int(own.size()));
+            } catch (const std::exception &) { }
             synth = sf2_all ? tsf_copy(sf2_all) : nullptr;
         }
-        if (!synth) { tml_free(all); throw std::runtime_error("The instruments for MIDI cannot be read."); }
+        if (!synth) { tml_free(all); throw std::runtime_error("MIDI needs instruments.sf2 in the music folder."); }
         tsf_set_output(synth, TSF_STEREO_INTERLEAVED, kRate, -6); tsf_set_max_voices(synth, 256);
         format.frames = std::min(kMost, (length + 3000LL) * kRate / 1000);
         rewind();
@@ -441,7 +439,7 @@ static sound *open_any(const char *path, const sound_format *know) {
 }
 
 extern "C" int sound_name(const char *path) { return ends(path, kNames); }
-extern "C" void sound_instruments(const char *path) { sf2_path = path; }
+extern "C" void sound_instruments(const char *const *folders, int count) { sf2_folders = folders; sf2_count = count; }
 extern "C" sound *sound_open(const char *path, const sound_format *know, char *why, size_t size) {
     static const int quiet = (av_log_set_level(AV_LOG_QUIET), 0); (void)quiet;
     try { return open_any(path, know); }

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT - Copyright (c) 2026 8BiTw0LF */
 /* Any audio file as 16-bit stereo with a known length, from which one can read at any place. */
 #pragma once
 #include <stddef.h>
@@ -16,8 +17,8 @@ void sound_seek(sound *s, long long frame);
 void sound_read(sound *s, int16_t *to, int frames);   /* silence when the file ends too early */
 void sound_close(sound *s);
 
-/* instruments for MIDI: a .sf2 file of the user's, before the first sound_open. Otherwise the built-in ones */
-void sound_instruments(const char *path);
+/* MIDI files hold notes only. Their instruments are in instruments.sf2, which is looked for in these folders */
+void sound_instruments(const char *const *folders, int count);
 #ifdef __cplusplus
 }
 #endif

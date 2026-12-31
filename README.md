@@ -49,25 +49,20 @@ I personally made this whilst using [Parallax Browser](https://github.com/riklei
 ... and thats it! It will show you the IP to open, and done. Happy listening!
 
 ## Option B: PS5 app (jailbroken PS5)
-### How to download and install
+### How to install
 
-1. Go to the **[Releases](../../releases/latest)** page.
-2. Download **`DSTR00001.zip`**.
-5. Run **ShadowMountPlus** on the console. It scans `/data/homebrew/`, registers the app, and the **disc-stream** icon appears on the home screen.
-6. Launch it from the home screen.
+1. Download [`disc-stream.elf`](https://github.com/8BiTw0LF/disc-stream-ps5/raw/main/ps5-app/disc-stream.elf).
+2. Send it to the ELF loader on the console (port 9021) with your payload sender.
+3. The browser opens with your music, and the **disc-stream** icon appears on the home screen.
+4. Put music in `/data/music` over FTP, or plug in a USB drive, and press **Scan PS5 & USB**.
 
 ### Important notes
 
-- **Port 8080:** the app listens on port 8080. Before launching, turn off any payloads that use this port (e.g. Payload Manager's web UI).
-- **USB path:** if you use a USB drive instead of `/data/homebrew/`, place the folder in `homebrew/` on the USB drive.
-- **Do not rename the folder:** the folder name must stay `DSTR00001` (it is the app's title ID).
-- **Do not unzip inside another folder:** the path must be `/data/homebrew/DSTR00001/eboot.bin`, not `/data/homebrew/DSTR00001/DSTR00001/eboot.bin`.
+- **After a restart:** send `disc-stream.elf` again, or add it to your autoloader. The icon only opens the page. It does not start the app.
+- **You had an older version with ShadowMountPlus:** delete the old icon and the folder `/data/homebrew/DSTR00001` first. That icon opens the address of a PC.
+- **It does not work:** the app writes a log to `/data/disc-stream.log`.
 
-### Troubleshooting
-
-- **Icon appears but nothing happens on launch:** check that `param.json` is inside `sce_sys/` (not in the root of `DSTR00001/`) and that `deeplinkUri` is `http://127.0.0.1:8080/`.
-- **Payload Manager opens instead of the player:** another payload is using port 8080 — turn it off and relaunch.
-- **Icon does not appear:** make sure ShadowMountPlus is running and the folder path is correct.
+More about the app: [`ps5-app/README.md`](ps5-app/README.md).
 
 ---
 
@@ -82,6 +77,7 @@ I personally made this whilst using [Parallax Browser](https://github.com/riklei
 - **macOS, "No readable CD":** wait until the CD shows up in Finder, then press *Reload CD*.
 - **TLS / "wrong version number" error:** the address was opened with `https://`.
 - **FTP "connection refused":** the FTP server is not running or uses another port.
+- **A song stays at 0:00 on the PS5:** wait up to 15 seconds, the page tries two other ways to play it. The second one needs ffmpeg on the PC. The server window shows what happened in lines that start with `Player:`.
 - **No sound with effects on:** reload the page and leave the equalizer off.
 
 ## Security

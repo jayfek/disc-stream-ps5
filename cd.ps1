@@ -38,7 +38,7 @@ public static class Cd {
         BitConverter.GetBytes((long)(start + done) * 2048).CopyTo(q, 0);
         BitConverter.GetBytes(c).CopyTo(q, 8);
         BitConverter.GetBytes(2).CopyTo(q, 12);
-        // blok platí, až když se dvě čtení po sobě shodují
+        // with VERIFY=1 a block only counts when two reads in a row match
         int size = c * 2352; bool ok = false, have = false;
         for (int t = 0; t < 10 && !ok; t++) {
           if (!DeviceIoControl(h, 0x2403E, q, 16, buf, size, out r, IntPtr.Zero) || r != size) { have = false; continue; }
